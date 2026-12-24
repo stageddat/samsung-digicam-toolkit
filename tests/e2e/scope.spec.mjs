@@ -221,3 +221,24 @@ test('Delete takes the photo on screen off the list, or the selected ones; undo 
   for (let i = 0; i < 3; i++) await page.click('#undo');
   expect(await names()).toBe('1234');
 });
+
+test('reloading or closing asks first only while there are photos', async ({ page }) => {
+  const asked = [];
+  page.on('dialog', (d) => { asked.push(d.type()); d.dismiss(); });
+  await page.click('.scope-btn[data-scope=all]');   // browsers only ask once the page has been used
+  await page.reload();
+  expect(asked).toEqual([]);
+
+  await load(page, 1);
+  await page.click('#rotR');
+  await page.evaluate(() => { setTimeout(() => location.reload()); });
+  await expect.poll(() => asked).toEqual(['beforeunload']);
+  expect(await edits(page, 'frame', 'rotate')).toEqual([90]);   // said no: everything is still there
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => asked.length).toBe(2);
+  expect(page.isClosed()).toBe(false);
+
+  await page.click('#clearAll');
+  await page.reload();
+  expect(asked.length).toBe(2);
+});

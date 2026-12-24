@@ -74,6 +74,7 @@ Everything runs in your browser. Photos never leave your computer.
 **Viewer**
 - Zoom like in Photoshop: `Ctrl` + wheel (or a trackpad pinch) zooms around the pointer, up to 1600 %; drag, `Space` + drag or the wheel to move around; `Ctrl +` / `Ctrl −` in steps, `Ctrl+0` to fit, `Ctrl+1` for real pixels (100 %), or double-click. From 200 % on the pixels are shown as they are.
 - Before/after compare (hold the button or the `C` key, also while zoomed in), stamp close-up, keyboard navigation (arrows, space to select, `R` to rotate, `E` to fix red eyes by hand, `Delete` to take the photo, or the selected ones in **Selected**, off the list; the files are never deleted).
+- Asks before reloading or closing the page while there are photos on it.
 - Settings are remembered between visits; **Reset all settings** goes back to the defaults.
 - Works offline: once the hosted page has been opened, it keeps working without a connection.
 
