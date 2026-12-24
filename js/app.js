@@ -1272,10 +1272,9 @@
     document.addEventListener('drop', async (e) => {
       e.preventDefault();
       document.body.classList.remove('dragging');
-      const items = Array.from(e.dataTransfer.items || []);
-      const entries = items.map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
-      if (entries.length) addFiles(await filesFromEntries(entries));
-      else addFiles(e.dataTransfer.files);
+      const { files, unread } = await droppedFiles(e.dataTransfer);
+      await addFiles(files);
+      if (unread.length) alert(`The browser could not read: ${unread.join(', ')}\nUse “Add folder” or “Add photos” instead.`);
     });
 
     // viewer
@@ -1318,22 +1317,43 @@
     $('#progCancel').addEventListener('click', () => { cancelled = true; $('#progText').textContent = 'Cancelling…'; });
   }
 
-  async function filesFromEntries(entries) {
-    const out = [];
-    async function walk(entry) {
-      if (entry.isFile) {
-        await new Promise((res) => entry.file((f) => { out.push(f); res(); }, res));
-      } else if (entry.isDirectory) {
-        const reader = entry.createReader();
-        let batch;
-        do {
-          batch = await new Promise((res) => reader.readEntries(res, () => res([])));
-          for (const e of batch) await walk(e);
-        } while (batch.length);
+  // Files in a drop, folders included. When the page is opened straight from disk (file://) Chrome refuses to
+  // read anything through webkitGetAsEntry, so plain files are taken directly and folders through a handle.
+  async function droppedFiles(dt) {
+    // everything has to be asked for before the first await: the drop's data is gone after it
+    const items = Array.from(dt.items || []).filter((i) => i.kind === 'file').map((i) => ({
+      file: i.getAsFile(),
+      entry: i.webkitGetAsEntry ? i.webkitGetAsEntry() : null,
+      handle: i.getAsFileSystemHandle ? i.getAsFileSystemHandle().catch(() => null) : null,
+    }));
+    if (!items.length) return { files: Array.from(dt.files), unread: [] };
+    const files = [], unread = [];
+    for (const { file, entry, handle } of items) {
+      if (!entry || !entry.isDirectory) { if (file) files.push(file); continue; }
+      try {
+        const h = await handle;
+        files.push(...(h ? await filesInHandle(h) : await filesInEntry(entry)));
+      } catch (e) {
+        unread.push(entry.name);
       }
     }
-    for (const e of entries) await walk(e);
+    return { files, unread };
+  }
+  async function filesInHandle(dir) {
+    const out = [];
+    for await (const h of dir.values()) {
+      if (h.kind === 'directory') out.push(...await filesInHandle(h)); else out.push(await h.getFile());
+    }
     return out;
+  }
+  async function filesInEntry(entry) {
+    if (entry.isFile) return [await new Promise((res, rej) => entry.file(res, rej))];
+    const out = [], reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise((res, rej) => reader.readEntries(res, rej));   // comes in batches of 100
+      if (!batch.length) return out;
+      for (const e of batch) out.push(...await filesInEntry(e));
+    }
   }
 
   // ---------------- panel: shows the settings of the photos in scope ----------------
