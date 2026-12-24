@@ -1350,6 +1350,12 @@
     });
     document.addEventListener('keyup', (e) => { if (e.key === 'c' || e.key === 'C') endCmp(); });
     window.addEventListener('resize', () => schedulePreview(200));
+    // photos and their settings are gone after a reload: ask first (the browser shows its own text)
+    window.addEventListener('beforeunload', (e) => {
+      if (!photos.length) return;
+      e.preventDefault();
+      e.returnValue = true;   // older browsers
+    });
 
     // export
     $('#saveOne').addEventListener('click', saveOne);
