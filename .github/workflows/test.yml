@@ -50,9 +50,23 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # also covers an old run that is started again by hand
+      - name: Check that this is still the latest version of main
+        id: latest
+        shell: bash
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not published: main is now at ${latest:-unknown}, this run is for $GITHUB_SHA"
+          fi
       - uses: actions/configure-pages@v5
+        if: steps.latest.outputs.yes == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.latest.outputs.yes == 'true'
         with:
           path: .
       - id: deployment
+        if: steps.latest.outputs.yes == 'true'
         uses: actions/deploy-pages@v4
