@@ -9,7 +9,7 @@
 
   // ---------------- state ----------------
   // photo: {id, file, name, info, date, dateSrc, thumbUrl, hasStamp, selected, w, h,
-  //         rotate, dateOverride (naive ms or null), stampPos ({cx, cy} or null),
+  //         edit (this photo's own settings, see blankEdit),
   //         eyes (red eyes to fix: [{x, y, r, kind, auto}] as fractions of the camera frame's width/height,
   //               r of its width; undefined = not looked for yet)}
   const photos = [];
@@ -18,30 +18,96 @@
   let comparing = false;
   let cancelled = false;
 
-  const defaults = () => ({
-    date: { mode: 'keep', days: 0, hours: 0, minutes: 0, target: null, refId: null },
+  // Every photo carries its own settings; the panel writes them to the photos in the chosen scope.
+  const blankEdit = () => ({
+    date: { mode: 'keep', days: 0, hours: 0, minutes: 0, seconds: 0 },   // offset from the photo's original date
     stamp: { action: 'keep', format: 'DMY', content: 'datetime', clock: '12', position: 'camera', size: 100,
-      cx: 0.8, cy: 0.9, onRotate: 'frame', dragOne: false },
-    adjust: { ...Adjust.DEFAULTS },
+      cx: 0.8, cy: 0.9, onRotate: 'frame' },
+    adjust: { ...Adjust.DEFAULTS, preset: 'none' },
     redeye: { auto: false, pupil: 100, darken: 50, catchlight: true },
-    preset: 'none',
-    out: { size: 'orig', crop: 'none', quality: 92, name: 'same' },
+    frame: { crop: 'none', rotate: 0 },
   });
+  const cloneEdit = (e) => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, { ...v }]));
+  // export options, shared by all photos
+  const defaults = () => ({ out: { size: 'orig', quality: 92, name: 'same' } });
   let S = defaults();
+  let base = blankEdit();   // what newly added photos start with: follows the changes made to all photos
 
   // remember tool settings between visits (best effort only)
   const STORE_KEY = 'es70-toolkit-settings';
+  const known = (to, from) => { for (const k of Object.keys(to)) if (from && from[k] !== undefined) to[k] = from[k]; };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved) {
-      Object.assign(S.stamp, saved.stamp || {});
-      Object.assign(S.out, saved.out || {});
-      Object.assign(S.redeye, saved.redeye || {});
-      delete S.out.rotate;   // older versions kept a global rotation
+      known(base.stamp, saved.stamp);
+      known(base.redeye, saved.redeye);
+      known(S.out, saved.out);
+      base.frame.crop = saved.crop || (saved.out && saved.out.crop) || 'none';   // older versions kept it in "out"
     }
   } catch (e) { /* storage unavailable */ }
   function persist() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ stamp: S.stamp, out: S.out, redeye: S.redeye })); } catch (e) { /* ignore */ }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ stamp: base.stamp, redeye: base.redeye, crop: base.frame.crop, out: S.out }));
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------------- scope: which photos a change goes to ----------------
+  let scope = 'all';   // 'this' | 'selected' | 'all'
+  function targets() {
+    if (scope === 'all') return photos.slice();
+    if (scope === 'selected') return photos.filter((p) => p.selected);
+    return current ? [current] : [];
+  }
+  // the photo whose values the panel shows: the one on screen, unless it is out of the scope
+  function refPhoto(ts = targets()) { return ts.includes(current) ? current : ts[0] || current; }
+
+  // Change the settings of the photos in scope. patch: {group: {key: value}}, or a function of the photo's edit
+  // that returns one. Changes with the same key in quick succession (a slider) are undone as one step.
+  function edit(patch, key = null, quiet = false) {
+    const ts = targets();
+    if (photos.length && !ts.length) return;
+    pushUndo(ts, { key });
+    const put = (e) => {
+      for (const [group, values] of Object.entries(typeof patch === 'function' ? patch(e) : patch)) Object.assign(e[group], values);
+    };
+    for (const p of ts) put(p.edit);
+    if (scope === 'all' || !photos.length) { put(base); base.frame.rotate = 0; }
+    if (!quiet) changed();
+  }
+
+  const UNDO_MAX = 100;
+  const undoStack = [];   // {base, out, photos: [{p, edit, eyes, eyesScanned}]}
+  let undoKey = null, undoTime = 0;
+  // eyes: the change touches the red eyes too; out: and the export options
+  function pushUndo(list, { key = null, eyes = false, out = false } = {}) {
+    const now = Date.now();
+    const same = key && key === undoKey && (key.startsWith('drag') || now - undoTime < 1000);
+    undoKey = key; undoTime = now;
+    if (same) return;
+    undoStack.push({ base: cloneEdit(base), out: out ? { ...S.out } : null,
+      photos: list.map((p) => ({ p, edit: cloneEdit(p.edit), ...(eyes ? { eyes: p.eyes, eyesScanned: p.eyesScanned } : {}) })) });
+    if (undoStack.length > UNDO_MAX) undoStack.shift();
+  }
+  function undo() {
+    const u = undoStack.pop();
+    if (!u) return;
+    undoKey = null; reMsg = '';
+    base = u.base;
+    if (u.out) S.out = u.out;
+    for (const { p, ...old } of u.photos) Object.assign(p, old);
+    changed();
+    autoScan(current);
+  }
+
+  function setScope(v) {
+    scope = v;
+    undoKey = null;
+    syncUi();
+  }
+  function selectionChanged() {
+    undoKey = null;
+    updateButtons();
+    syncUi();
   }
 
   // ---------------- date helpers ----------------
@@ -68,22 +134,20 @@
     const m = Math.floor(s / 60); s -= m * 60;
     return `${sign}${d} d ${h} h ${m} min${s ? ` ${s} s` : ''}`;
   }
-  function delta() {
-    if (S.date.mode === 'shift') return (((+S.date.days || 0) * 24 + (+S.date.hours || 0)) * 60 + (+S.date.minutes || 0)) * 60000;
-    if (S.date.mode === 'set') {
-      const ref = photos.find((p) => p.id === S.date.refId);
-      if (ref && ref.date != null && S.date.target != null) return S.date.target - ref.date;
-    }
-    return 0;
+  const delta = (e) => ((((+e.date.days || 0) * 24 + (+e.date.hours || 0)) * 60 + (+e.date.minutes || 0)) * 60 + (+e.date.seconds || 0)) * 1000;
+  // the same offset as whole days, hours, minutes and seconds (all with its sign)
+  function splitDelta(ms) {
+    let s = Math.round(ms / 1000);
+    const take = (n) => { const v = Math.trunc(s / n); s -= v * n; return v + 0; };
+    return { days: take(86400), hours: take(3600), minutes: take(60), seconds: s };
   }
-  // a date set for one photo only wins over the shared setting
-  const newDate = (p) => (p.dateOverride != null ? p.dateOverride : p.date == null ? null : p.date + delta());
+  const newDate = (p) => (p.date == null ? null : p.date + delta(p.edit));
 
   // ---------------- geometry ----------------
   const CROPS = { none: 0, '3:2': 3 / 2, '16:9': 16 / 9, '1:1': 1 };
   // centred crop on a w x h frame; the ratio is long side : short side, so it follows the photo's orientation
-  function cropRect(w, h) {
-    const a = CROPS[S.out.crop];
+  function cropRect(p, w, h) {
+    const a = CROPS[p.edit.frame.crop];
     if (!a) return { x: 0, y: 0, w, h };
     const L = Math.max(w, h), Sh = Math.min(w, h);
     let nl = L, ns = Sh;
@@ -91,9 +155,9 @@
     const cw = w >= h ? nl : ns, ch = w >= h ? ns : nl;
     return { x: Math.round((w - cw) / 2), y: Math.round((h - ch) / 2), w: cw, h: ch };
   }
-  const rotOf = (p) => (((p && p.rotate) || 0) % 360 + 360) % 360;
+  const rotOf = (p) => (((p && p.edit.frame.rotate) || 0) % 360 + 360) % 360;
   // rotation between the frame the new stamp is drawn on and the output picture
-  const stampRot = (p) => (S.stamp.onRotate === 'upright' ? 0 : rotOf(p));
+  const stampRot = (p) => (p.edit.stamp.onRotate === 'upright' ? 0 : rotOf(p));
   // size of the unrotated frame for an output picture of W x H (and the other way round)
   const frameDims = (W, H, rot) => (rot === 90 || rot === 270 ? [H, W] : [W, H]);
   // rect {x,y,w,h} on an unrotated fw x fh frame -> same rect on the picture rotated by rot (clockwise)
@@ -111,17 +175,16 @@
     return [a, b];
   }
   // output scale for the size setting, applied to the cropped picture
-  function outputScale(w, h) {
+  function outputScale(p, w, h) {
     const L = S.out.size === 'orig' ? Infinity : +S.out.size;
-    const c = cropRect(w, h);
+    const c = cropRect(p, w, h);
     return Math.min(1, L / Math.max(c.w, c.h));
   }
-  // stamp options for one photo: per-photo position, 'replace' always at the camera's spot
+  // stamp options for one photo: 'replace' always at the camera's spot
   function stampOpts(p, w, h) {
-    const c = cropRect(w, h);
-    const o = { ...S.stamp, uncrop: Math.max(w, h) / Math.max(c.w, c.h) };
-    if (S.stamp.action === 'replace') { o.position = 'camera'; o.size = 100; }
-    else if (p.stampPos) { o.position = 'custom'; o.cx = p.stampPos.cx; o.cy = p.stampPos.cy; }
+    const c = cropRect(p, w, h);
+    const o = { ...p.edit.stamp, uncrop: Math.max(w, h) / Math.max(c.w, c.h) };
+    if (o.action === 'replace') { o.position = 'camera'; o.size = 100; }
     return o;
   }
 
@@ -140,7 +203,7 @@
       let info;
       try { info = Exif.read(head); } catch (e) { continue; }   // not a valid JPEG
       const p = { id: nextId++, file, name: file.name, info, selected: false, hasStamp: null,
-        date: info.date, dateSrc: info.date != null ? 'exif' : 'file', rotate: 0, dateOverride: null, stampPos: null };
+        date: info.date, dateSrc: info.date != null ? 'exif' : 'file', edit: cloneEdit(base) };
       if (p.date == null) p.date = Exif.naiveFromLocal(file.lastModified);
       const tb = Exif.thumbnailBlob(head, info);
       p.thumbUrl = tb ? URL.createObjectURL(tb) : null;
@@ -150,6 +213,7 @@
     renderGrid();
     if (!current && photos.length) setCurrent(photos[0]);
     updateButtons();
+    syncUi();
     scanQueue();
   }
 
@@ -203,11 +267,11 @@
       t.dataset.id = p.id;
       t.innerHTML = '<img alt=""><span class="sel" title="Select"></span><div class="badges"></div><div class="cap"><span class="n"></span><span class="d"></span></div>';
       t.addEventListener('click', (e) => {
-        if (e.target.classList.contains('sel') || e.ctrlKey || e.metaKey) { p.selected = !p.selected; updateTile(p); updateButtons(); }
+        if (e.target.classList.contains('sel') || e.ctrlKey || e.metaKey) { p.selected = !p.selected; updateTile(p); selectionChanged(); }
         else if (e.shiftKey && current) {
           const a = photos.indexOf(current), b = photos.indexOf(p);
           for (let i = Math.min(a, b); i <= Math.max(a, b); i++) { photos[i].selected = true; updateTile(photos[i]); }
-          updateButtons();
+          selectionChanged();
         } else setCurrent(p);
       });
       grid.appendChild(t);
@@ -227,12 +291,19 @@
     t.querySelector('.n').textContent = p.name.replace(/\.jpe?g$/i, '');
     t.querySelector('.d').textContent = fmtDate(newDate(p)).slice(0, 10);
     const badges = [];
-    if (p.hasStamp) badges.push(['stamp', 'Has a camera date stamp']);
+    const e = p.edit, act = e.stamp.action;
+    // what the photo has (plain) and what will be changed on it (yellow)
+    if (p.hasStamp && (act === 'keep' || act === 'add')) badges.push(['stamp', 'Has a camera date stamp', 'info']);
+    if (act === 'add') badges.push(['+ stamp', 'A date stamp is added']);
+    if (act === 'replace' && p.hasStamp !== false) badges.push(['new stamp', 'The stamp is replaced']);
+    if (act === 'remove' && p.hasStamp !== false) badges.push(['no stamp', 'The stamp is removed']);
+    if (delta(e)) badges.push(['date', `Date changed (${fmtDelta(delta(e))})`]);
     if (rotOf(p)) badges.push([rotOf(p) + '°', 'Rotated']);
-    if (p.dateOverride != null || p.stampPos) badges.push(['own', 'Has its own date or stamp position']);
+    if (e.frame.crop !== 'none') badges.push(['crop', `Cropped to ${e.frame.crop}`]);
+    if (!Adjust.isNeutral(e.adjust)) badges.push(['look', 'Adjustments applied']);
     if (hasEyes(p)) badges.push(['eyes', 'Red eyes fixed']);
     const b = t.querySelector('.badges');
-    const html = badges.map(([txt, title]) => `<span class="badge" title="${title}">${txt}</span>`).join('');
+    const html = badges.map(([txt, title, cls]) => `<span class="badge ${cls || ''}" title="${title}">${txt}</span>`).join('');
     if (b.innerHTML !== html) b.innerHTML = html;
   }
 
@@ -240,11 +311,12 @@
     const n = photos.filter((p) => p.selected).length;
     $('#libCount').textContent = photos.length ? `${photos.length} photo${photos.length > 1 ? 's' : ''}` : 'No photos';
     $('#libSel').textContent = n ? `${n} selected` : '';
-    $('#saveSel').textContent = n ? `Save selected (${n})` : 'Save selected';
+    $('#saveSel').textContent = n ? `Download selected (${n})` : 'Download selected';
+    $('#saveAll').textContent = photos.length ? `Download all (${photos.length})` : 'Download all';
     $('#saveSel').disabled = !n;
+    $('#saveAll').disabled = !photos.length;
     $('#saveOne').disabled = !current;
     for (const id of ['#selAll', '#selNone', '#clearAll']) $(id).disabled = !photos.length;
-    for (const id of ['#rotL', '#rotR', '#oneDate']) $(id).disabled = !current;
   }
 
   function setCurrent(p) {
@@ -252,11 +324,8 @@
     current = p;
     if (prev) updateTile(prev);
     if (p) updateTile(p);
-    if (S.date.mode === 'set' && p) {
-      // keep the offset that was set up, but show the value for the new photo
-      $('#setDate').value = toLocalInput(newDate(p));
-    }
-    syncPhotoUi();
+    undoKey = null; reMsg = '';
+    syncUi();
     syncZoomUi();
     updateButtons();
     updateMeta();
@@ -267,7 +336,7 @@
   // with "fix on every photo" on, a photo is looked at the first time it is shown or saved
   let finderError = null;
   async function autoScan(p) {
-    if (!p || !S.redeye.auto || p.eyesScanned || p.scanPromise) return p && p.scanPromise;
+    if (!p || !p.edit.redeye.auto || p.eyesScanned || p.scanPromise) return p && p.scanPromise;
     p.scanPromise = scanPhoto(p).catch((e) => { finderError = e; console.error(e); })
       .finally(() => { p.scanPromise = null; if (p === current) syncRedEyeUi(); });
     return p.scanPromise;
@@ -275,11 +344,11 @@
 
   // ---------------- red eye ----------------
   const hasEyes = (p) => !!(p && p.eyes && p.eyes.length);
-  const eyeOpts = () => ({ pupil: S.redeye.pupil / 100, darken: S.redeye.darken / 100, catchlight: S.redeye.catchlight });
+  const eyeOpts = ({ redeye: o }) => ({ pupil: o.pupil / 100, darken: o.darken / 100, catchlight: o.catchlight });
 
   // fix the photo's red eyes on a context holding its whole camera frame at w x h
   function fixEyes(ctx, p, w, h) {
-    const o = eyeOpts();
+    const o = eyeOpts(p.edit);
     for (const e of p.eyes) {
       const x = e.x * w, y = e.y * h, r = e.r * w;
       if (r < 0.75) continue;   // too small to see at this size
@@ -367,8 +436,8 @@
   }
 
   function needsPixelsFor(p, w, h) {
-    return S.stamp.action !== 'keep' || !Adjust.isNeutral(S.adjust) || rotOf(p) !== 0 || hasEyes(p) ||
-      S.out.crop !== 'none' || (S.out.size !== 'orig' && outputScale(w, h) < 1);
+    return p.edit.stamp.action !== 'keep' || !Adjust.isNeutral(p.edit.adjust) || rotOf(p) !== 0 || hasEyes(p) ||
+      p.edit.frame.crop !== 'none' || (S.out.size !== 'orig' && outputScale(p, w, h) < 1);
   }
   const needsPixels = () => !!current && needsPixelsFor(current, current.w || 4000, current.h || 3000);
 
@@ -376,22 +445,22 @@
   // so the preview keeps its last result and redraws just the stamp while you drag it.
   let baseCache = null;   // {key, canvas, removed}
   function baseKey(p, w, h) {
-    return [p.id, w, h, S.stamp.action === 'replace' || S.stamp.action === 'remove', S.out.crop, JSON.stringify(S.adjust),
-      hasEyes(p) ? JSON.stringify([p.eyes, S.redeye.pupil, S.redeye.darken, S.redeye.catchlight]) : ''].join('|');
+    return [p.id, w, h, p.edit.stamp.action === 'replace' || p.edit.stamp.action === 'remove', p.edit.frame.crop, JSON.stringify(p.edit.adjust),
+      hasEyes(p) ? JSON.stringify([p.eyes, p.edit.redeye.pupil, p.edit.redeye.darken, p.edit.redeye.catchlight]) : ''].join('|');
   }
 
   // Render photo p with current settings. extraScale < 1 renders a smaller preview.
   // Returns {canvas, removed} where removed tells if a stamp was found and taken out.
   function renderBitmap(p, bmp, extraScale, opts = {}) {
-    const k = outputScale(bmp.width, bmp.height) * extraScale;
+    const k = outputScale(p, bmp.width, bmp.height) * extraScale;
     const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
     const rot = rotOf(p);
     const newCanvas = (cw, ch) => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
 
-    let base, removed = false;
+    let pic, removed = false;
     const key = baseKey(p, w, h);
     if (opts.cache && !opts.original && baseCache && baseCache.key === key) {
-      ({ canvas: base, removed } = baseCache);
+      ({ canvas: pic, removed } = baseCache);
     } else {
       // 1) decode at output size, full camera frame (the old stamp's position is known there)
       let c = newCanvas(w, h);
@@ -402,13 +471,13 @@
       // 1b) red eyes, on the full camera frame where their positions were taken
       if (hasEyes(p)) fixEyes(ctx, p, w, h);
       // 2) take out the old stamp
-      if (S.stamp.action === 'replace' || S.stamp.action === 'remove') {
+      if (p.edit.stamp.action === 'replace' || p.edit.stamp.action === 'remove') {
         const img = ctx.getImageData(0, 0, w, h);
         removed = Stamp.remove(img);
         if (removed) ctx.putImageData(img, 0, 0);
       }
       // 3) crop (centred)
-      const cr = cropRect(w, h);
+      const cr = cropRect(p, w, h);
       if (cr.w !== w || cr.h !== h) {
         const cc = newCanvas(cr.w, cr.h);
         const cctx = cc.getContext('2d', { willReadFrequently: true });
@@ -416,30 +485,30 @@
         c = cc; ctx = cctx;
       }
       // 4) adjustments
-      if (!Adjust.isNeutral(S.adjust)) {
+      if (!Adjust.isNeutral(p.edit.adjust)) {
         const img = ctx.getImageData(0, 0, c.width, c.height);
-        Adjust.apply(img, S.adjust);
+        Adjust.apply(img, p.edit.adjust);
         ctx.putImageData(img, 0, 0);
       }
-      base = c;
-      if (opts.cache) baseCache = { key, canvas: base, removed };
+      pic = c;
+      if (opts.cache) baseCache = { key, canvas: pic, removed };
     }
 
     // 5) new stamp, on the camera frame (turns with the photo, like the camera's own) or upright after rotating
     const d = newDate(p);
-    const stampIt = (S.stamp.action === 'add' || (S.stamp.action === 'replace' && removed)) && d != null;
-    const upright = rot && S.stamp.onRotate === 'upright';
+    const stampIt = (p.edit.stamp.action === 'add' || (p.edit.stamp.action === 'replace' && removed)) && d != null;
+    const upright = rot && p.edit.stamp.onRotate === 'upright';
     const so = stampOpts(p, w, h);
-    let c = base;
+    let c = pic;
     if (stampIt && !upright) {
-      if (opts.cache) { c = newCanvas(base.width, base.height); c.getContext('2d').drawImage(base, 0, 0); }   // keep the cached base clean
+      if (opts.cache) { c = newCanvas(pic.width, pic.height); c.getContext('2d').drawImage(pic, 0, 0); }   // keep the cached base clean
       Stamp.draw(c.getContext('2d'), c.width, c.height, d, so);
     }
     // 6) rotate
     c = rotateCanvas(c, rot);
     if (stampIt && upright) Stamp.draw(c.getContext('2d'), c.width, c.height, d, so);
     // never hand out the cached canvas itself
-    if (c === base && opts.cache) { const cc = newCanvas(c.width, c.height); cc.getContext('2d').drawImage(c, 0, 0); c = cc; }
+    if (c === pic && opts.cache) { const cc = newCanvas(c.width, c.height); cc.getContext('2d').drawImage(c, 0, 0); c = cc; }
     return { canvas: c, removed };
   }
 
@@ -470,7 +539,7 @@
     const p = current;
     if (!p || !p.w) return null;
     // (comparing while zoomed shows the same crop of the original, so the crop always counts here)
-    const ks = outputScale(p.w, p.h), c = cropRect(p.w, p.h);
+    const ks = outputScale(p, p.w, p.h), c = cropRect(p, p.w, p.h);
     const [ow, oh] = frameDims(c.w * ks, c.h * ks, rotOf(p));
     const st = $('#stage').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     const sw = Math.max(1, (st.width - 28) * dpr), sh = Math.max(1, (st.height - 28) * dpr);
@@ -534,14 +603,13 @@
   // the whole shown picture at output size (or the original, when comparing), kept while only the view moves.
   // sub: where the shown picture lies in it (the original isn't cropped, so it shows the same crop for the same view)
   function fullPicture(p, bmp) {
-    const key = JSON.stringify([p.id, bmp.width, bmp.height, comparing, S.out, S.adjust, S.stamp, S.date, p.stampPos,
-      p.rotate, p.dateOverride, p.eyes, S.redeye]);
+    const key = JSON.stringify([p.id, bmp.width, bmp.height, comparing, S.out.size, p.edit, p.eyes]);
     if (fullCache && fullCache.key === key) return fullCache;
     const c = renderBitmap(p, bmp, 1, { original: comparing, cache: true }).canvas;
     let sub = { x: 0, y: 0, w: c.width, h: c.height };
     if (comparing) {
-      const k = outputScale(bmp.width, bmp.height), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
-      sub = rotRect(cropRect(w, h), w, h, rotOf(p));
+      const k = outputScale(p, bmp.width, bmp.height), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+      sub = rotRect(cropRect(p, w, h), w, h, rotOf(p));
     }
     fullCache = { key, canvas: c, sub };
     return fullCache;
@@ -638,12 +706,12 @@
         // full resolution, then show the stamp area as large as fits (never above 1:1)
         const full = renderBitmap(p, bmp, 1, { original: comparing, cache: true }).canvas;
         const W = full.width, H = full.height;
-        const k0 = outputScale(bmp.width, bmp.height);
+        const k0 = outputScale(p, bmp.width, bmp.height);
         const w0 = Math.round(bmp.width * k0), h0 = Math.round(bmp.height * k0);   // uncropped frame
-        const cr = comparing ? { x: 0, y: 0, w: w0, h: h0 } : cropRect(w0, h0);
+        const cr = comparing ? { x: 0, y: 0, w: w0, h: h0 } : cropRect(p, w0, h0);
         const d = newDate(p);
         let box;
-        if (!comparing && (S.stamp.action === 'add' || (S.stamp.action === 'replace' && p.hasStamp)) && d != null) {
+        if (!comparing && (p.edit.stamp.action === 'add' || (p.edit.stamp.action === 'replace' && p.hasStamp)) && d != null) {
           // frame the new stamp wherever it was drawn, at any size
           const sr = stampRot(p), [bw, bh] = frameDims(W, H, sr);
           const b = Stamp.bounds(bw, bh, d, stampOpts(p, w0, h0)), mb = Math.round(60 * b.s);
@@ -687,11 +755,11 @@
       } else {
         // fit = scale from the full-size photo to the screen; output is cropped and rotated
         viewRect = { x: 0, y: 0, w: 1, h: 1 };
-        const ks = outputScale(bmp.width, bmp.height);
-        const c = comparing ? { w: bmp.width, h: bmp.height } : cropRect(bmp.width, bmp.height);
+        const ks = outputScale(p, bmp.width, bmp.height);
+        const c = comparing ? { w: bmp.width, h: bmp.height } : cropRect(p, bmp.width, bmp.height);
         const [ow, oh] = frameDims(c.w * ks, c.h * ks, rot);
         const fit = Math.min((stage.width - 28) * dpr / ow, (stage.height - 28) * dpr / oh, 1) * ks;
-        const k = Math.min(1, fit / outputScale(bmp.width, bmp.height));
+        const k = Math.min(1, fit / outputScale(p, bmp.width, bmp.height));
         out = renderBitmap(p, bmp, k, { original: comparing, cache: true }).canvas;
         canvas.style.width = ''; canvas.style.height = '';
         if (k < 1) fullCache = null;   // a full-size picture is only kept while zoomed in
@@ -719,36 +787,19 @@
     // contextual hints
     const st = $('#stHint');
     st.classList.remove('warn');
-    if ((S.stamp.action === 'replace' || S.stamp.action === 'remove') && p.hasStamp === false) {
+    if ((p.edit.stamp.action === 'replace' || p.edit.stamp.action === 'remove') && p.hasStamp === false) {
       st.textContent = 'No camera stamp found on this photo, so there is nothing to replace or remove.';
       st.classList.add('warn');
-    } else if (S.stamp.action === 'add' && p.hasStamp) {
+    } else if (p.edit.stamp.action === 'add' && p.hasStamp) {
       st.textContent = 'This photo already has a stamp. Use “Replace existing stamp” to avoid two dates.';
       st.classList.add('warn');
-    } else if (S.stamp.action === 'add') {
-      st.textContent = 'Drag the stamp on the photo (whole-photo view) to move it. Pick a position above to go back to a preset spot.';
+    } else if (p.edit.stamp.action === 'add') {
+      st.textContent = 'Drag the stamp on the photo (whole-photo view) to move it. Pick a position to go back to a preset spot.';
     } else {
       st.textContent = 'Uses the camera’s own digits, taken from real ES70 photos. Removing a stamp rebuilds the background from its surroundings: it looks best on plain areas.';
     }
-    const dateOnly = S.date.mode !== 'keep' || photos.some((x) => x.dateOverride != null);
-    $('#outHint').textContent = !needsPixels() && dateOnly
-      ? 'Only the date changes: photos are saved losslessly (image data untouched).'
-      : needsPixels() ? 'Photos are re-encoded as JPEG. EXIF data (with the new date) is kept.' : '';
-    if (S.date.mode === 'set') {
-      const ref = photos.find((x) => x.id === S.date.refId);
-      $('#setHint').textContent = ref ? `Offset ${fmtDelta(delta())} (from ${ref.name}), applied to all selected photos.` : '';
-    }
-  }
-
-  // controls that show the current photo's own settings
-  function syncPhotoUi() {
-    const p = current;
-    $('#rotOut').textContent = rotOf(p) + '°';
-    if (document.activeElement !== $('#oneDate')) $('#oneDate').value = p ? toLocalInput(newDate(p)) : '';
-    $('#oneClear').hidden = !(p && p.dateOverride != null);
-    $('#posClear').hidden = !(p && p.stampPos);
-    $('#stRotWrap').hidden = !photos.some((x) => rotOf(x));   // only matters once a photo is rotated
-    syncRedEyeUi();
+    $('#outHint').textContent = needsPixels() ? 'This photo is re-encoded as JPEG. EXIF data (with the new date) is kept.'
+      : d1 !== d0 ? 'Only the date changes on this photo: it is saved losslessly (image data untouched).' : '';
   }
 
   // ---------------- export ----------------
@@ -762,11 +813,11 @@
   }
 
   async function processForExport(p) {
-    if (S.redeye.auto && !p.eyesScanned) await autoScan(p);
+    if (p.edit.redeye.auto && !p.eyesScanned) await autoScan(p);
     const bytes = new Uint8Array(await p.file.arrayBuffer());
     const info = Exif.read(bytes);
     const d = newDate(p);
-    const dateChanged = d !== p.date || (info.date == null && (S.date.mode !== 'keep' || p.dateOverride != null));
+    const dateChanged = d !== p.date || (info.date == null && p.edit.date.mode !== 'keep');
     const bmp = await createImageBitmap(p.file);
     try {
       if (!needsPixelsFor(p, bmp.width, bmp.height)) {
@@ -835,8 +886,7 @@
   // ZIPs are built in memory, so big batches are split into parts to keep the tab from running out of it
   const ZIP_PART_BYTES = 400 * 1024 * 1024;
 
-  async function saveSelected() {
-    const list = photos.filter((p) => p.selected);
+  async function saveMany(list) {
     if (!list.length) return;
     cancelled = false;
     const toDir = $('#useDir').checked && window.showDirectoryPicker;
@@ -891,7 +941,7 @@
   }
 
   // ---------------- drag the new stamp on the whole-photo view ----------------
-  const canDragStamp = () => !marking && S.stamp.action === 'add' && view === 'fit' && !comparing && current && newDate(current) != null;
+  const canDragStamp = () => !marking && view === 'fit' && !comparing && current && current.edit.stamp.action === 'add' && targets().includes(current) && newDate(current) != null;
 
   // pointer position in pixels of the frame the stamp is drawn on (the camera frame when it turns with the photo)
   function canvasPoint(e) {
@@ -919,10 +969,8 @@
     $('#preview').style.cursor = drag || panning ? 'grabbing' : e && overStamp(e) ? 'grab'
       : zoomed() && (spaceHeld || !marking) ? 'grab' : '';
   }
-  function setStampPos(cx, cy) {
-    if (S.stamp.dragOne) current.stampPos = { cx, cy };
-    else { S.stamp.cx = cx; S.stamp.cy = cy; current.stampPos = null; }
-  }
+  let dragId = 0;   // one undo step per drag
+  const setStampPos = (cx, cy) => edit({ stamp: { position: 'custom', cx, cy } }, 'drag' + dragId, true);
 
   let drag = null;   // {dx, dy}: grab point relative to the stamp centre, in fractions
   function bindStampDrag() {
@@ -935,8 +983,8 @@
       const { p, b } = hit;
       drag = { dx: (p.x - b.cx) / p.W, dy: (p.y - b.cy) / p.H };
       // start from wherever the stamp is now (camera spot or a corner)
+      dragId++;
       setStampPos(b.cx / p.W, b.cy / p.H);
-      if (!S.stamp.dragOne && S.stamp.position !== 'custom') { S.stamp.position = 'custom'; syncStampUi(); }
       syncStampCursor(e);
     });
     c.addEventListener('pointermove', (e) => {
@@ -949,8 +997,6 @@
       if (!drag) return;
       drag = null;
       syncStampCursor(e);
-      updateTile(current);
-      syncPhotoUi();
       changed();
     };
     c.addEventListener('pointerup', end);
@@ -970,7 +1016,7 @@
   // pointer on the whole-photo preview -> fractions of the uncropped camera frame, and frame px per CSS px
   function previewToFrame(e) {
     const c = $('#preview'), b = c.getBoundingClientRect(), p = current, rot = rotOf(p);
-    const W = p.w, H = p.h, cr = cropRect(W, H);
+    const W = p.w, H = p.h, cr = cropRect(p, W, H);
     const [u, v] = unrotFrac(...picPoint(e), rot);
     const shownW = rot === 90 || rot === 270 ? cr.h : cr.w;
     return { x: (cr.x + u * cr.w) / W, y: (cr.y + v * cr.h) / H, k: (shownW * viewRect.w) / b.width };
@@ -978,7 +1024,7 @@
   // fractions of the camera frame -> pixels of the preview canvas, and canvas px per frame px
   function frameToPreview(fx, fy) {
     const c = $('#preview'), p = current, rot = rotOf(p);
-    const W = p.w, H = p.h, cr = cropRect(W, H);
+    const W = p.w, H = p.h, cr = cropRect(p, W, H);
     const [a, b] = rotFrac((fx * W - cr.x) / cr.w, (fy * H - cr.y) / cr.h, rot);
     const shownW = rot === 90 || rot === 270 ? cr.h : cr.w;
     return { x: ((a - viewRect.x) / viewRect.w) * c.width, y: ((b - viewRect.y) / viewRect.h) * c.height, k: c.width / (shownW * viewRect.w) };
@@ -1020,8 +1066,8 @@
     if (!dragR) {
       const hit = (p.eyes || []).findIndex((e) => Math.hypot((e.x - pt.x) * W, (e.y - pt.y) * H) <= Math.max(e.r * W * 1.2, 8 * pt.k));
       if (hit >= 0) {
-        p.eyes.splice(hit, 1);
-        if (!p.eyes.length) p.eyes = [];
+        pushUndo([p], { eyes: true });
+        p.eyes = p.eyes.filter((_, i) => i !== hit);
         return true;
       }
     }
@@ -1042,6 +1088,7 @@
       reMsg = dragR ? 'No red or glowing pupil inside that circle.' : 'No red or glowing pupil there. Click its centre, or drag a circle around the eye.';
       return false;
     }
+    pushUndo([p], { eyes: true });
     p.eyes = (p.eyes || []).concat([eye]);
     return true;
   }
@@ -1068,49 +1115,48 @@
       if (e.type === 'pointercancel') { schedulePreview(0); return; }
       const p = current;
       await markAt(m, m.r);
-      if (p !== current) return;
       updateTile(p);
-      syncRedEyeUi();
-      changed();
+      if (p === current) changed();
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
   }
 
-  // find red eyes on this photo, or on every selected photo when this one is part of the selection
+  // find red eyes on the photos in scope
   async function findRedEyes() {
-    if (!current) return;
-    const targets = current.selected ? photos.filter((p) => p.selected) : [current];
+    const list = targets();
+    if (!list.length) return;
+    pushUndo(list, { eyes: true });
     finderError = null; reMsg = '';
     cancelled = false;
-    const many = targets.length > 1;
+    const many = list.length > 1;
     let fixed = 0;
     try {
-      for (let i = 0; i < targets.length && !cancelled; i++) {
-        if (many) progress(true, `Looking for red eyes on ${targets[i].name} (${i + 1}/${targets.length})…`, i / targets.length);
-        fixed += await scanPhoto(targets[i]);
+      for (let i = 0; i < list.length && !cancelled; i++) {
+        if (many) progress(true, `Looking for red eyes on ${list[i].name} (${i + 1}/${list.length})…`, i / list.length);
+        fixed += await scanPhoto(list[i]);
       }
-      if (many) reMsg = `Fixed ${fixed} red eye${fixed === 1 ? '' : 's'} on ${targets.length} photos.`;
+      if (many) reMsg = `Fixed ${fixed} red eye${fixed === 1 ? '' : 's'} on ${list.length} photos.`;
     } catch (e) {
       finderError = e;
       console.error(e);
     } finally {
       if (many) progress(false);
-      syncRedEyeUi();
       changed();
     }
   }
 
   function syncRedEyeUi() {
     const p = current, n = p && p.eyes ? p.eyes.length : 0;
-    $('#reAuto').checked = !!S.redeye.auto;
-    $('#reSize').value = S.redeye.pupil; $('#reSizeOut').textContent = S.redeye.pupil + '%';
-    $('#reDark').value = S.redeye.darken; $('#reDarkOut').textContent = S.redeye.darken + '%';
-    $('#reCatch').checked = !!S.redeye.catchlight;
-    $('#reFind').disabled = !p || eyeScans > 0;
+    const ts = targets(), es = shownEdits(ts);
+    showCheck('#reAuto', es, 'redeye', 'auto');
+    showSlider('#reSize', '#reSizeOut', es, 'redeye', 'pupil', (v) => v + '%');
+    showSlider('#reDark', '#reDarkOut', es, 'redeye', 'darken', (v) => v + '%');
+    showCheck('#reCatch', es, 'redeye', 'catchlight');
+    $('#reFind').disabled = !ts.length || eyeScans > 0;
     $('#reMark').disabled = !p;
     $('#reMark').setAttribute('aria-pressed', String(marking));
-    $('#reClear').hidden = !n;
+    $('#reClear').hidden = !ts.some(hasEyes);
     const h = $('#reHint');
     h.classList.toggle('warn', !!finderError || /^No /.test(reMsg));
     h.textContent = finderError ? `The face finder could not start (${finderError.message || finderError}). You can still fix eyes by hand.`
@@ -1124,13 +1170,9 @@
   }
 
   // ---------------- controls ----------------
-  // rotate the current photo, or every selected photo when the current one is part of the selection
+  // rotate the photos in scope
   function rotate(by) {
-    if (!current) return;
-    const targets = current.selected ? photos.filter((p) => p.selected) : [current];
-    for (const p of targets) { p.rotate = (rotOf(p) + by + 360) % 360; updateTile(p); }
-    syncPhotoUi();
-    changed();
+    if (current) edit((e) => ({ frame: { rotate: (e.frame.rotate + by + 360) % 360 } }));
   }
 
   const stMap = { '#stAction': 'action', '#stFormat': 'format', '#stContent': 'content', '#stClock': 'clock', '#stPos': 'position', '#stRot': 'onRotate' };
@@ -1138,62 +1180,43 @@
   function bindControls() {
     // date
     $$('input[name=dateMode]').forEach((r) => r.addEventListener('change', () => {
-      S.date.mode = r.value;
-      $('#shiftBox').hidden = S.date.mode !== 'shift';
-      $('#setBox').hidden = S.date.mode !== 'set';
-      if (S.date.mode === 'set' && current) {
-        S.date.refId = current.id;
-        S.date.target = current.date;
-        $('#setDate').value = toLocalInput(current.date);
-      }
-      changed();
+      edit({ date: r.value === 'keep' ? blankEdit().date : { mode: r.value } });
     }));
-    for (const [id, key] of [['#shDays', 'days'], ['#shHours', 'hours'], ['#shMin', 'minutes']]) {
-      $(id).addEventListener('input', (e) => { S.date[key] = parseInt(e.target.value, 10) || 0; changed(); });
+    for (const [id, key] of Object.entries(shiftMap)) {
+      $(id).addEventListener('input', (e) => {
+        typing = e.target;
+        edit({ date: { mode: 'shift', [key]: parseInt(e.target.value, 10) || 0 } }, id);
+        typing = null;
+      });
     }
     $('#setDate').addEventListener('input', (e) => {
-      const t = fromLocalInput(e.target.value);
-      if (t == null || !current) return;
-      S.date.refId = current.id;
-      S.date.target = t;
-      changed();
-    });
-    $('#oneDate').addEventListener('change', (e) => {
-      const t = fromLocalInput(e.target.value);
-      if (t == null || !current) return;
-      current.dateOverride = t;
-      updateTile(current); syncPhotoUi(); changed();
-    });
-    $('#oneClear').addEventListener('click', () => {
-      if (!current) return;
-      current.dateOverride = null;
-      updateTile(current); syncPhotoUi(); changed();
+      const t = fromLocalInput(e.target.value), ref = refPhoto();
+      if (t == null || !ref || ref.date == null) return;
+      typing = e.target;
+      edit({ date: { mode: 'set', ...splitDelta(t - ref.date) } }, 'setDate');
+      typing = null;
     });
 
     // stamp
     for (const [id, key] of Object.entries(stMap)) {
-      $(id).addEventListener('change', (e) => { S.stamp[key] = e.target.value; syncStampUi(); changed(); });
+      $(id).addEventListener('change', (e) => edit({ stamp: { [key]: e.target.value } }));
     }
-    $('#stSize').addEventListener('input', (e) => { S.stamp.size = +e.target.value; syncStampUi(); changed(); });
-    $('#dragOne').addEventListener('change', (e) => { S.stamp.dragOne = e.target.checked; persist(); });
-    $('#posClear').addEventListener('click', () => {
-      if (!current) return;
-      current.stampPos = null;
-      updateTile(current); syncPhotoUi(); changed();
-    });
+    $('#stSize').addEventListener('input', (e) => edit({ stamp: { size: +e.target.value } }, 'stSize'));
 
     // red eye
-    $('#reAuto').addEventListener('change', (e) => { S.redeye.auto = e.target.checked; changed(); autoScan(current); });
+    $('#reAuto').addEventListener('change', (e) => { edit({ redeye: { auto: e.target.checked } }); autoScan(current); });
     $('#reFind').addEventListener('click', findRedEyes);
     $('#reMark').addEventListener('click', () => setMarking(!marking));
     $('#reClear').addEventListener('click', () => {
-      if (!current) return;
-      current.eyes = []; current.eyesScanned = true; reMsg = '';
-      updateTile(current); changed();
+      const list = targets().filter(hasEyes);
+      pushUndo(list, { eyes: true });
+      for (const p of list) { p.eyes = []; p.eyesScanned = true; }
+      reMsg = '';
+      changed();
     });
-    $('#reSize').addEventListener('input', (e) => { S.redeye.pupil = +e.target.value; changed(); });
-    $('#reDark').addEventListener('input', (e) => { S.redeye.darken = +e.target.value; changed(); });
-    $('#reCatch').addEventListener('change', (e) => { S.redeye.catchlight = e.target.checked; changed(); });
+    $('#reSize').addEventListener('input', (e) => edit({ redeye: { pupil: +e.target.value } }, 'reSize'));
+    $('#reDark').addEventListener('input', (e) => edit({ redeye: { darken: +e.target.value } }, 'reDark'));
+    $('#reCatch').addEventListener('change', (e) => edit({ redeye: { catchlight: e.target.checked } }));
 
     // adjustments
     const chips = $('#presets');
@@ -1205,16 +1228,14 @@
     }
     $$('[data-adj]').forEach((el) => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
       const k = el.dataset.adj;
-      S.adjust[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : +el.value;
-      S.preset = null;
-      syncAdjustUi();
-      changed();
+      const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : +el.value;
+      edit({ adjust: { [k]: v, preset: null } }, el.type === 'range' ? k : null);
     }));
     $('#adjReset').addEventListener('click', () => applyPreset('none'));
 
     // output
     $('#outSize').addEventListener('change', (e) => { S.out.size = e.target.value; changed(); });
-    $('#outCrop').addEventListener('change', (e) => { S.out.crop = e.target.value; changed(); });
+    $('#outCrop').addEventListener('change', (e) => edit({ frame: { crop: e.target.value } }));
     $('#outQ').addEventListener('input', (e) => { S.out.quality = +e.target.value; $('#qOut').textContent = S.out.quality; persist(); });
     $('#outName').addEventListener('change', (e) => { S.out.name = e.target.value; persist(); });
     $('#rotL').addEventListener('click', () => rotate(-90));
@@ -1222,15 +1243,27 @@
     if (window.showDirectoryPicker) $('#dirWrap').hidden = false;
     $('#resetAll').addEventListener('click', resetAll);
 
+    // scope
+    $$('.scope-btn').forEach((b) => b.addEventListener('click', () => setScope(b.dataset.scope)));
+    $('#undo').addEventListener('click', undo);
+    $('#resetScope').addEventListener('click', resetScope);
+    document.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+      if (e.target.closest && e.target.closest('input[type=number], input[type=datetime-local]')) return;   // the field's own undo
+      e.preventDefault();
+      if (!drag && $('#progress').hidden) undo();
+    });
+
     // library
     $('#pickFiles').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
     $('#pickFolder').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
-    $('#selAll').addEventListener('click', () => { photos.forEach((p) => { p.selected = true; updateTile(p); }); updateButtons(); });
-    $('#selNone').addEventListener('click', () => { photos.forEach((p) => { p.selected = false; updateTile(p); }); updateButtons(); });
+    $('#selAll').addEventListener('click', () => { photos.forEach((p) => { p.selected = true; updateTile(p); }); selectionChanged(); });
+    $('#selNone').addEventListener('click', () => { photos.forEach((p) => { p.selected = false; updateTile(p); }); selectionChanged(); });
     $('#clearAll').addEventListener('click', () => {
       photos.forEach((p) => p.thumbUrl && p.thumbUrl.startsWith('blob:') && URL.revokeObjectURL(p.thumbUrl));
       photos.length = 0; current = null; bitmapCache = null; baseCache = null; fullCache = null;
-      renderGrid(); syncPhotoUi(); updateButtons(); updateMeta(); drawPreview();
+      undoStack.length = 0;
+      renderGrid(); syncUi(); updateButtons(); updateMeta(); drawPreview();
     });
 
     // drag & drop (files and folders)
@@ -1270,7 +1303,7 @@
       const i = photos.indexOf(current);
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); if (photos[i + 1]) setCurrent(photos[i + 1]); }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); if (photos[i - 1]) setCurrent(photos[i - 1]); }
-      if (e.key === ' ' && !zoomed()) { e.preventDefault(); current.selected = !current.selected; updateTile(current); updateButtons(); }
+      if (e.key === ' ' && !zoomed()) { e.preventDefault(); current.selected = !current.selected; updateTile(current); selectionChanged(); }
       if (e.key === 'r' || e.key === 'R') { e.preventDefault(); rotate(e.shiftKey ? -90 : 90); }
       if (e.key === 'e' || e.key === 'E') { e.preventDefault(); setMarking(!marking); }
       if (e.key === 'Escape' && marking) setMarking(false);
@@ -1280,7 +1313,8 @@
 
     // export
     $('#saveOne').addEventListener('click', saveOne);
-    $('#saveSel').addEventListener('click', saveSelected);
+    $('#saveSel').addEventListener('click', () => saveMany(photos.filter((p) => p.selected)));
+    $('#saveAll').addEventListener('click', () => saveMany(photos.slice()));
     $('#progCancel').addEventListener('click', () => { cancelled = true; $('#progText').textContent = 'Cancelling…'; });
   }
 
@@ -1302,79 +1336,164 @@
     return out;
   }
 
-  function syncStampUi() {
-    const a = S.stamp.action;
-    const drawing = a === 'add' || a === 'replace';
-    $('#stOpts').hidden = !drawing;
-    $('#stClock').disabled = S.stamp.content === 'date';
-    $('#stPos').disabled = a === 'replace';
-    $('#stSize').disabled = a === 'replace';   // 'replace' always redraws the camera's own stamp
-    $('#dragWrap').hidden = a !== 'add';
-    for (const [id, key] of Object.entries(stMap)) $(id).value = S.stamp[key];
-    if (a === 'replace') $('#stPos').value = 'camera';
-    $('#stSize').value = a === 'replace' ? 100 : S.stamp.size;
-    $('#stSizeOut').textContent = (a === 'replace' ? 100 : S.stamp.size) + '%';
-    $('#dragOne').checked = !!S.stamp.dragOne;
+  // ---------------- panel: shows the settings of the photos in scope ----------------
+  const shiftMap = { '#shDays': 'days', '#shHours': 'hours', '#shMin': 'minutes' };
+  let typing = null;   // the field being typed in: its text is left alone
+
+  // settings of the photos in scope, the reference photo's first
+  function shownEdits(ts = targets()) {
+    const ref = refPhoto(ts);
+    return ref ? [ref.edit, ...ts.filter((p) => p !== ref).map((p) => p.edit)] : [base];
+  }
+  const isMixed = (es, group, key) => es.some((e) => e[group][key] !== es[0][group][key]);
+
+  function showSelect(el, es, group, key) {
+    const mixed = isMixed(es, group, key);
+    let o = el.querySelector('option[value=mixed]');
+    if (mixed && !o) {
+      o = document.createElement('option');
+      o.value = 'mixed'; o.textContent = 'Mixed'; o.hidden = true;
+      el.prepend(o);
+    } else if (!mixed && o) o.remove();
+    el.value = mixed ? 'mixed' : es[0][group][key];
+  }
+  function showCheck(id, es, group, key) {
+    const el = typeof id === 'string' ? $(id) : id;
+    el.checked = !!es[0][group][key];
+    el.indeterminate = isMixed(es, group, key);
+  }
+  function showSlider(id, outId, es, group, key, fmt) {
+    $(id).value = es[0][group][key];
+    $(outId).textContent = isMixed(es, group, key) ? 'Mixed' : fmt(es[0][group][key]);
+  }
+
+  function syncScopeUi(ts) {
+    const nSel = photos.filter((p) => p.selected).length;
+    $$('.scope-btn').forEach((b) => {
+      const v = b.dataset.scope;
+      b.setAttribute('aria-pressed', String(v === scope));
+      if (v === 'selected') b.textContent = `Selected (${nSel})`;
+      if (v === 'all') b.textContent = `All (${photos.length})`;
+    });
+    const none = photos.length > 0 && !ts.length, away = ts.length > 0 && !ts.includes(current);
+    const h = $('#scopeHint');
+    h.classList.toggle('warn', none || away);
+    h.textContent = none ? 'No photos selected. Click the box on the photos you want to change.'
+      : away ? 'The photo on screen is not selected, so it will not change.'
+      : !photos.length ? 'Settings chosen now are used for the photos you add.'
+      : scope === 'this' ? `Only ${current.name} changes.`
+      : scope === 'selected' ? `Changes go to the ${ts.length} selected photo${ts.length > 1 ? 's' : ''}.`
+      : 'Changes go to every photo.';
+    $('#editTools').disabled = none;
+    $('#undo').disabled = !undoStack.length;
+    $('#resetScope').disabled = !ts.length;
+  }
+
+  function syncDateUi(ts, es) {
+    const mode = isMixed(es, 'date', 'mode') ? null : es[0].date.mode;
+    $$('input[name=dateMode]').forEach((r) => { r.checked = r.value === mode; });
+    $('#shiftBox').hidden = mode !== 'shift';
+    $('#setBox').hidden = mode !== 'set';
+    for (const [id, key] of Object.entries(shiftMap)) {
+      if (typing === $(id)) continue;
+      const mixed = isMixed(es, 'date', key);
+      $(id).value = mixed ? '' : es[0].date[key];
+      $(id).placeholder = mixed ? 'Mixed' : '';
+    }
+    const ref = refPhoto(ts);
+    if (typing !== $('#setDate')) $('#setDate').value = ref ? toLocalInput(newDate(ref)) : '';
+    $('#setLabel').textContent = ref ? `${ref.name} was really taken on` : 'Real date of the photo';
+    const d = delta(es[0]), others = ts.length - 1;
+    $('#dateHint').textContent = mode === null ? 'These photos have different date settings. Pick one to use it on all of them.'
+      : mode === 'keep' ? 'Fixing only the date is lossless: the image itself is not re-saved.'
+      : es.some((e) => delta(e) !== d) ? 'These photos are moved by different amounts.' + (mode === 'set' ? ' A new date moves them all by the same amount.' : '')
+      : mode === 'set' && others > 0 ? `The other ${others} photo${others > 1 ? 's move' : ' moves'} by the same amount (${fmtDelta(d)}).`
+      : `Moved by ${fmtDelta(d)} from the original date.`;
+  }
+
+  function syncStampUi(ts, es) {
+    const all = (f) => es.every((e) => f(e.stamp));
+    const replacing = all((o) => o.action === 'replace');
+    $('#stOpts').hidden = all((o) => o.action !== 'add' && o.action !== 'replace');
+    $('#stClock').disabled = all((o) => o.content === 'date');
+    for (const [id, key] of Object.entries(stMap)) showSelect($(id), es, 'stamp', key);
+    showSlider('#stSize', '#stSizeOut', es, 'stamp', 'size', (v) => v + '%');
+    // 'replace' always redraws the camera's own stamp
+    $('#stPos').disabled = $('#stSize').disabled = replacing;
+    if (replacing) { $('#stPos').value = 'camera'; $('#stSize').value = 100; $('#stSizeOut').textContent = '100%'; }
+    $('#stRotWrap').hidden = !ts.some((p) => rotOf(p));   // only matters on rotated photos
   }
 
   function applyPreset(key) {
-    S.preset = key;
-    S.adjust = { ...Adjust.DEFAULTS, ...Adjust.PRESETS[key] };
-    delete S.adjust.label;
-    syncAdjustUi();
-    changed();
+    const adjust = { ...Adjust.DEFAULTS, ...Adjust.PRESETS[key], preset: key };
+    delete adjust.label;
+    edit({ adjust });
   }
 
-  function syncAdjustUi() {
+  const adjFmt = { exposure: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + ' EV', gamma: (v) => v.toFixed(2), saturation: (v) => Math.round(v * 100) + '%',
+    denoise: (v) => ['Off', 'Low', 'Medium', 'High'][v] };
+  function syncAdjustUi(es) {
     $$('[data-adj]').forEach((el) => {
-      const v = S.adjust[el.dataset.adj];
-      if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+      const k = el.dataset.adj;
+      if (el.type === 'checkbox') showCheck(el, es, 'adjust', k);
+      else if (el.tagName === 'SELECT') showSelect(el, es, 'adjust', k);
+      else el.value = es[0].adjust[k];
     });
-    const fmt = { exposure: (v) => (v > 0 ? '+' : '') + v.toFixed(1) + ' EV', gamma: (v) => v.toFixed(2), saturation: (v) => Math.round(v * 100) + '%',
-      denoise: (v) => ['Off', 'Low', 'Medium', 'High'][v] };
     $$('output[data-for]').forEach((o) => {
-      const k = o.dataset.for, v = S.adjust[k];
-      o.textContent = fmt[k] ? fmt[k](v) : (v > 0 ? '+' : '') + v;
+      const k = o.dataset.for, v = es[0].adjust[k];
+      o.textContent = isMixed(es, 'adjust', k) ? 'Mixed' : adjFmt[k] ? adjFmt[k](v) : (v > 0 ? '+' : '') + v;
     });
-    $$('.chip').forEach((c) => c.classList.toggle('on', c.dataset.preset === S.preset));
+    const preset = isMixed(es, 'adjust', 'preset') ? null : es[0].adjust.preset;
+    $$('.chip').forEach((c) => c.classList.toggle('on', c.dataset.preset === preset));
   }
 
-  // every control from S (start-up and reset)
-  function syncAllUi() {
-    $$('input[name=dateMode]').forEach((r) => { r.checked = r.value === S.date.mode; });
-    $('#shiftBox').hidden = S.date.mode !== 'shift';
-    $('#setBox').hidden = S.date.mode !== 'set';
-    $('#shDays').value = S.date.days; $('#shHours').value = S.date.hours; $('#shMin').value = S.date.minutes;
+  // every control, from the photos in scope
+  function syncUi() {
+    const ts = targets(), es = shownEdits(ts);
+    syncScopeUi(ts);
+    syncDateUi(ts, es);
+    syncStampUi(ts, es);
+    syncAdjustUi(es);
+    syncRedEyeUi();
+    showSelect($('#outCrop'), es, 'frame', 'crop');
+    $('#rotOut').textContent = isMixed(es, 'frame', 'rotate') ? 'Mixed' : es[0].frame.rotate + '°';
+    for (const id of ['#rotL', '#rotR']) $(id).disabled = !ts.length;
     $('#outSize').value = S.out.size;
-    $('#outCrop').value = S.out.crop;
     $('#outQ').value = S.out.quality; $('#qOut').textContent = S.out.quality;
     $('#outName').value = S.out.name;
-    syncStampUi();
-    syncAdjustUi();
-    syncPhotoUi();
   }
 
+  // take every change off some photos
+  function clearEdits(list) {
+    for (const p of list) { p.edit = blankEdit(); p.eyes = undefined; p.eyesScanned = false; }
+    reMsg = ''; finderError = null;
+  }
+  function resetScope() {
+    const ts = targets();
+    pushUndo(ts, { eyes: true });
+    clearEdits(ts);
+    if (scope === 'all') base = blankEdit();
+    changed();
+  }
   function resetAll() {
+    pushUndo(photos, { eyes: true, out: true });
     S = defaults();
-    try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
-    for (const p of photos) { p.rotate = 0; p.dateOverride = null; p.stampPos = null; p.eyes = undefined; p.eyesScanned = false; }
-    marking = false; reMsg = ''; finderError = null;
-    $('#preview').classList.remove('marking');
-    baseCache = null; fullCache = null;
-    syncAllUi();
+    base = blankEdit();
+    clearEdits(photos);
+    setMarking(false);
     changed();
   }
 
   function changed() {
     persist();
-    syncPhotoUi();   // e.g. "only this photo" shows the date the shared setting now gives
+    syncUi();
     photos.forEach(updateTile);
     updateMeta();
     schedulePreview();
   }
 
   bindControls();
-  syncAllUi();
+  syncUi();
   updateButtons();
   drawPreview();
 
@@ -1384,6 +1503,6 @@
   }
 
   // exposed for automated tests
-  window.__es70 = { photos, get S() { return S; }, addFiles, processForExport, setCurrent, applyPreset, renderBitmap, bitmapFor, changed, rotate, resetAll, scanPhoto, setMarking, setZoom,
+  window.__es70 = { photos, get S() { return S; }, addFiles, processForExport, setCurrent, applyPreset, renderBitmap, bitmapFor, changed, rotate, resetAll, setScope, undo, scanPhoto, setMarking, setZoom,
     get zoom() { return zoom; }, get viewRect() { return viewRect; } };
 })();
