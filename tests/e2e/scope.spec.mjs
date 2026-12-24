@@ -183,3 +183,41 @@ test('settings saved by the previous version are still read', async ({ page }) =
   await expect(page.locator('#reSize')).toHaveValue('120');
   expect(await page.evaluate(() => 'dragOne' in __es70.photos[0].edit.stamp)).toBe(false);
 });
+
+test('Delete takes the photo on screen off the list, or the selected ones; undo brings them back', async ({ page }) => {
+  await load(page, 4);
+  const names = () => page.evaluate(() => __es70.photos.map((p) => p.name[7]).join(''));
+  const shown = page.locator('.tile.current .n');
+  await show(page, 1);
+  await page.click('#rotR');
+  // still on "All": only the photo on screen goes, and the next one is shown
+  await page.keyboard.press('Delete');
+  expect(await names()).toBe('134');
+  await expect(shown).toHaveText('SAM_0003');
+  await page.keyboard.press('Control+z');
+  expect(await names()).toBe('1234');
+  await expect(shown).toHaveText('SAM_0002');
+  expect(await edits(page, 'frame', 'rotate')).toEqual([90, 90, 90, 90]);
+
+  // in a text field the key edits the text
+  await page.check('input[name=dateMode][value=shift]');
+  await page.locator('#shDays').press('Delete');
+  expect(await names()).toBe('1234');
+
+  await select(page, 2); await select(page, 3);
+  await scope(page, 'selected');
+  await page.click('#remove');
+  expect(await names()).toBe('12');
+  await expect(shown).toHaveText('SAM_0002');
+  await expect(page.locator('#remove')).toBeDisabled();
+
+  await scope(page, 'this');
+  await page.keyboard.press('Delete');
+  await expect(shown).toHaveText('SAM_0001');   // it was the last one: back to the previous
+  await page.keyboard.press('Delete');
+  expect(await names()).toBe('');
+  await expect(page.locator('#stageEmpty')).toBeVisible();
+  await expect(page.locator('#dropHint')).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.click('#undo');
+  expect(await names()).toBe('1234');
+});

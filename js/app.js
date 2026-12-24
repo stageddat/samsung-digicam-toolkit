@@ -76,7 +76,7 @@
   }
 
   const UNDO_MAX = 100;
-  const undoStack = [];   // {base, out, photos: [{p, edit, eyes, eyesScanned}]}
+  const undoStack = [];   // {base, out, photos: [{p, edit, eyes, eyesScanned}], removed (photos taken off the list)}
   let undoKey = null, undoTime = 0;
   // eyes: the change touches the red eyes too; out: and the export options
   function pushUndo(list, { key = null, eyes = false, out = false } = {}) {
@@ -95,6 +95,7 @@
     base = u.base;
     if (u.out) S.out = u.out;
     for (const { p, ...old } of u.photos) Object.assign(p, old);
+    if (u.removed) putBack(u.removed);
     changed();
     autoScan(current);
   }
@@ -190,13 +191,15 @@
 
   // ---------------- loading ----------------
   let nextId = 1;
+  const pathOf = (f) => f.webkitRelativePath || f.name;
+  const fileKey = (f) => pathOf(f) + ':' + f.size;
+  const sortPhotos = () => photos.sort((a, b) => pathOf(a.file).localeCompare(pathOf(b.file), undefined, { numeric: true }));
   async function addFiles(fileList) {
     const files = Array.from(fileList).filter((f) => /\.jpe?g$/i.test(f.name) || f.type === 'image/jpeg');
     if (!files.length) return;
-    const pathOf = (f) => f.webkitRelativePath || f.name;
-    const known = new Set(photos.map((p) => pathOf(p.file) + ':' + p.file.size));
+    const known = new Set(photos.map((p) => fileKey(p.file)));
     for (const file of files) {
-      const key = pathOf(file) + ':' + file.size;
+      const key = fileKey(file);
       if (known.has(key)) continue;
       known.add(key);
       const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
@@ -209,12 +212,41 @@
       p.thumbUrl = tb ? URL.createObjectURL(tb) : null;
       photos.push(p);
     }
-    photos.sort((a, b) => pathOf(a.file).localeCompare(pathOf(b.file), undefined, { numeric: true }));
+    sortPhotos();
     renderGrid();
     if (!current && photos.length) setCurrent(photos[0]);
     updateButtons();
     syncUi();
     scanQueue();
+  }
+
+  // Take photos off the list (the files are not touched): the selected ones when changes go to the selection,
+  // else the one on screen. Never all of them at once, that is what Clear is for.
+  const removable = () => (scope === 'selected' ? targets() : current ? [current] : []);
+  function removePhotos() {
+    const list = removable();
+    if (!list.length) return;
+    pushUndo([]);
+    undoStack[undoStack.length - 1].removed = { list, current };
+    let next = current;
+    if (list.includes(current)) {
+      const i = photos.indexOf(current), left = (p) => !list.includes(p);
+      next = photos.slice(i).find(left) || photos.slice(0, i).reverse().find(left) || null;
+    }
+    photos.splice(0, photos.length, ...photos.filter((p) => !list.includes(p)));
+    photosChanged(next);
+  }
+  function putBack({ list, current: shown }) {
+    const known = new Set(photos.map((p) => fileKey(p.file)));   // some may have been added again since
+    photos.push(...list.filter((p) => !known.has(fileKey(p.file))));
+    sortPhotos();
+    photosChanged(photos.includes(shown) ? shown : current);
+    scanQueue();
+  }
+  function photosChanged(next) {
+    if (next !== current) { markDrag = null; if (!next) setMarking(false); }
+    renderGrid();
+    setCurrent(next);
   }
 
   // Background work: thumbnails for files without one, and stamp detection.
@@ -223,7 +255,9 @@
     if (scanning) return;
     scanning = true;
     try {
-      for (const p of photos) {
+      // (photos can be added or removed meanwhile)
+      for (let p; (p = photos.find((x) => !x.scanned));) {
+        p.scanned = true;
         if (p.hasStamp !== null && p.thumbUrl) continue;
         try {
           const bmp = await createImageBitmap(p.file);
@@ -1246,6 +1280,13 @@
     // scope
     $$('.scope-btn').forEach((b) => b.addEventListener('click', () => setScope(b.dataset.scope)));
     $('#undo').addEventListener('click', undo);
+    $('#remove').addEventListener('click', removePhotos);
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Delete' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.target.closest && e.target.closest('input[type=number], input[type=datetime-local]')) return;
+      e.preventDefault();
+      if (!drag && !markDrag && $('#progress').hidden) removePhotos();
+    });
     $('#resetScope').addEventListener('click', resetScope);
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
@@ -1406,6 +1447,8 @@
       : 'Changes go to every photo.';
     $('#editTools').disabled = none;
     $('#undo').disabled = !undoStack.length;
+    $('#remove').disabled = !removable().length;
+    $('#remove').textContent = scope === 'selected' ? `Remove selected (${nSel})` : 'Remove photo';
     $('#resetScope').disabled = !ts.length;
   }
 
