@@ -36,9 +36,13 @@ Everything runs in your browser. Photos never leave your computer.
 
 ## Features
 
+**This photo, some, or all**
+- One switch, **Apply changes to**, decides where every change goes: the photo on screen, the selected ones, or all of them. Every photo keeps its own settings, so you can go one by one, change a few, and download everything together at the end.
+- A change only touches the setting you move; the rest stays as it was on each photo. Settings that differ between the photos show as *Mixed*.
+- Labels on each thumbnail tell what will be changed on it. **Undo** (`Ctrl+Z`) goes back step by step, and **Reset** takes every change off the photos in scope.
+
 **Date & time (EXIF)**
-- Shift dates by days / hours / minutes, or set the real date of one photo and apply the same offset to every selected photo.
-- Give a single photo its own date, independent of the shared setting.
+- Shift dates by days / hours / minutes, or set the real date of one photo and move the others by the same amount.
 - Date-only changes are lossless: the image data is copied byte for byte, only the date fields are rewritten.
 - Dates are handled as wall-clock times, so no surprise one-hour shifts around daylight saving changes.
 
@@ -46,12 +50,12 @@ Everything runs in your browser. Photos never leave your computer.
 - Add, replace or remove the yellow camera date stamp.
 - Uses the camera's own glyphs, extracted from real ES70 photos, so a new stamp looks like the original.
 - Formats `DD/MM/YYYY`, `YYYY/MM/DD`, `MM/DD/YYYY`; date only or date + time; 12 h (AM/PM) or 24 h.
-- Position like the camera, in any corner, or anywhere: drag the stamp on the photo (for the whole batch, or for one photo only). Any size, always kept inside the picture.
+- Position like the camera, in any corner, or anywhere: drag the stamp on the photo. Any size, always kept inside the picture.
 - On rotated photos the stamp can turn with the picture, as the camera's own stamp does, or stay upright along the new bottom.
 - Removal rebuilds the background from the surrounding pixels (inpainting).
 
 **Red eye**
-- **Find red eyes**: finds the faces on a photo (also the small ones of a group shot) and fixes every red pupil. Or turn on **Find and fix red eyes on every photo** for whole batches.
+- **Find red eyes**: finds the faces on a photo (also the small ones of a group shot) and fixes every red pupil. Or turn on **Find and fix red eyes automatically** for whole batches.
 - **Fix by hand** (`E`): click a pupil the finder missed, or drag a circle around it; click a fixed eye to undo it.
 - Rebuilds the pupil the way photo editors do, not with a flat black dot: the red is measured per eye, the pupil's own texture and its catchlight are kept, and the edge blends into the iris. Healthy eyes, including reddish-brown irises, are left alone.
 - Pets: the green, yellow or white glow of animal eyes is repainted as a dark pupil, with a new catchlight (by hand).
@@ -63,8 +67,8 @@ Everything runs in your browser. Photos never leave your computer.
 
 **Output**
 - Resize to the camera's sizes (12M, 5M, 3M, 1M), crop to 3:2, 16:9 or square, choose JPEG quality.
-- Rotate per photo (or the whole selection at once), with `R` / `Shift+R`.
-- Save one photo, or the selection as a ZIP (or straight into a folder in Chromium-based browsers). Big batches are split into ZIP parts of about 400 MB so the browser doesn't run out of memory; photos with the same name from different folders are renamed instead of overwritten.
+- Rotate with `R` / `Shift+R`.
+- Download one photo, or the selection or all of them as a ZIP (or straight into a folder in Chromium-based browsers). Big batches are split into ZIP parts of about 400 MB so the browser doesn't run out of memory; photos with the same name from different folders are renamed instead of overwritten.
 - The original EXIF block is kept, including Samsung's MakerNote, with updated date, dimensions and a regenerated embedded thumbnail.
 
 **Viewer**
@@ -82,14 +86,14 @@ git clone https://github.com/stageddat/samsung-toolkit.git
 xdg-open samsung-toolkit/index.html   # or just open it in your browser
 ```
 
-Then drop photos (or the whole `DCIM/xxxPHOTO` folder) onto the page, pick a photo, adjust the settings on the right and save. Settings apply to every photo you save; select several (click the checkbox, Ctrl+click or Shift+click) to process them in batch.
+Then drop photos (or the whole `DCIM/xxxPHOTO` folder) onto the page, pick a photo, adjust the settings on the right and save. Changes go to all photos unless you pick **This photo** or **Selected** at the top of the panel (select with the checkbox, Ctrl+click or Shift+click). Then **Download all**, or only some.
 
 Typical fix for a camera with a wrong clock:
 
-1. Load the affected photos and select them all.
-2. **Date & time → Set this photo to…** and type the real date of the current photo.
+1. Load the affected photos and leave **Apply changes to** on **All**.
+2. **Date & time → Set the real date** and type when the photo on screen was really taken; the others move by the same amount.
 3. **Date stamp → Replace existing stamp** (if the photos have the stamp).
-4. **Save selected**.
+4. **Download all**.
 
 ## How it works
 
@@ -113,7 +117,7 @@ ES70_SAMPLES=/path/to/DCIM npm test          # also checks real photos (read-onl
 
 They cover the EXIF writer (lossless date rewrite, MPF offsets, thumbnail, screennail) on a synthetic camera-like file, the stamp geometry (always inside the picture at every size, position, orientation and crop) and the red-eye fix on synthetic eyes (red gone, catchlight and iris kept, healthy and reddish-brown eyes untouched, pet eyes repainted). No dependencies, just Node 18+.
 
-End-to-end tests drive the real page in a headless Chromium with [Playwright](https://playwright.dev): load a photo, set the date, add and remove the stamp, rotate, save one photo and a ZIP, find and fix red eyes (automatically and by hand), then check the saved files. They use a synthetic test picture and a public-domain red-eye photo from Wikimedia Commons, and need Python 3 for the local server.
+End-to-end tests drive the real page in a headless Chromium with [Playwright](https://playwright.dev): load a photo, set the date, add and remove the stamp, rotate, save one photo and a ZIP, find and fix red eyes (automatically and by hand), give photos different settings and undo them, then check the saved files. They use a synthetic test picture and a public-domain red-eye photo from Wikimedia Commons, and need Python 3 for the local server.
 
 ```sh
 npm ci && npx playwright install chromium    # once

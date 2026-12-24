@@ -54,12 +54,27 @@
 
     <!-- tools -->
     <aside class="tools">
+      <div class="scope">
+        <div class="scope-head">
+          <span>Apply changes to</span>
+          <button class="btn ghost small" id="undo" title="Undo the last change (Ctrl+Z)" disabled>Undo</button>
+          <button class="btn ghost small" id="resetScope" title="Take every change off these photos" disabled>Reset</button>
+        </div>
+        <div class="seg" role="group" aria-label="Apply changes to">
+          <button class="scope-btn" data-scope="this" aria-pressed="false">This photo</button>
+          <button class="scope-btn" data-scope="selected" aria-pressed="false">Selected (0)</button>
+          <button class="scope-btn" data-scope="all" aria-pressed="true">All (0)</button>
+        </div>
+        <p class="hint" id="scopeHint" aria-live="polite"></p>
+      </div>
+
+      <fieldset id="editTools">
       <details open>
         <summary>Date &amp; time <small>(metadata)</small></summary>
         <div class="field radios" id="dateMode">
-          <label><input type="radio" name="dateMode" value="keep" checked> Keep</label>
+          <label><input type="radio" name="dateMode" value="keep" checked> Keep original</label>
           <label><input type="radio" name="dateMode" value="shift"> Shift by</label>
-          <label><input type="radio" name="dateMode" value="set"> Set this photo to…</label>
+          <label><input type="radio" name="dateMode" value="set"> Set the real date</label>
         </div>
         <div class="field row3" id="shiftBox" hidden>
           <label>Days<input type="number" id="shDays" value="0" step="1"></label>
@@ -67,15 +82,9 @@
           <label>Minutes<input type="number" id="shMin" value="0" step="1"></label>
         </div>
         <div class="field" id="setBox" hidden>
-          <input type="datetime-local" id="setDate" step="1">
-          <p class="hint" id="setHint"></p>
+          <label><span id="setLabel">Real date of the photo</span><input type="datetime-local" id="setDate" step="1"></label>
         </div>
-        <p class="hint">The same offset is applied to every selected photo. Fixing only the date is lossless: the image itself is not re-saved.</p>
-        <div class="field">
-          <label>Only this photo
-            <span class="inline"><input type="datetime-local" id="oneDate" step="1"><button class="btn ghost small" id="oneClear" title="Go back to the shared date setting" hidden>Clear</button></span>
-          </label>
-        </div>
+        <p class="hint" id="dateHint"></p>
       </details>
 
       <details open>
@@ -137,21 +146,17 @@
               </select>
             </label>
           </div>
-          <div class="field" id="dragWrap">
-            <label class="check"><input type="checkbox" id="dragOne"> Dragging moves the stamp on this photo only</label>
-            <button class="btn ghost small" id="posClear" hidden>Use the shared position on this photo</button>
-          </div>
         </div>
         <p class="hint" id="stHint">Uses the camera's own digits, taken from real ES70 photos. Removing a stamp rebuilds the background from its surroundings: it looks best on plain areas.</p>
       </details>
 
       <details open>
         <summary>Red eye</summary>
-        <label class="check"><input type="checkbox" id="reAuto"> Find and fix red eyes on every photo</label>
+        <label class="check"><input type="checkbox" id="reAuto"> Find and fix red eyes automatically</label>
         <div class="field btn-row">
-          <button class="btn ghost small" id="reFind" title="Look for faces and fix their red eyes (this photo, or all selected if it is selected)" disabled>Find red eyes</button>
-          <button class="btn ghost small" id="reMark" aria-pressed="false" title="Click a pupil to fix it, or drag a circle around it (E)" disabled>Fix by hand</button>
-          <button class="btn ghost small" id="reClear" title="Undo the red eye fixes on this photo" hidden>Undo on this photo</button>
+          <button class="btn ghost small" id="reFind" title="Look for faces and fix their red eyes now" disabled>Find red eyes</button>
+          <button class="btn ghost small" id="reMark" aria-pressed="false" title="On the photo on screen: click a pupil to fix it, or drag a circle around it (E)" disabled>Fix by hand</button>
+          <button class="btn ghost small" id="reClear" title="Take the red eye fixes off these photos" hidden>Remove fixes</button>
         </div>
         <div class="field">
           <label class="slider">Pupil size <output id="reSizeOut">100%</output><input type="range" id="reSize" min="60" max="150" step="5" value="100"></label>
@@ -188,17 +193,8 @@
       </details>
 
       <details open>
-        <summary>Output</summary>
+        <summary>Crop &amp; rotate</summary>
         <div class="field row2">
-          <label>Size
-            <select id="outSize">
-              <option value="orig">Original</option>
-              <option value="4000">12M · 4000×3000</option>
-              <option value="2560">5M · 2560×1920</option>
-              <option value="2048">3M · 2048×1536</option>
-              <option value="1024">1M · 1024×768</option>
-            </select>
-          </label>
           <label>Crop
             <select id="outCrop">
               <option value="none">None (4:3)</option>
@@ -207,14 +203,28 @@
               <option value="1:1">1:1 square</option>
             </select>
           </label>
-        </div>
-        <div class="field">
-          <label>Rotate <small>(this photo, or all selected if it is selected · R / Shift+R)</small>
+          <label>Rotate
             <span class="rot">
               <button class="btn ghost small" id="rotL" title="Rotate left (Shift+R)">⟲</button>
               <output id="rotOut">0°</output>
               <button class="btn ghost small" id="rotR" title="Rotate right (R)">⟳</button>
             </span>
+          </label>
+        </div>
+      </details>
+      </fieldset>
+
+      <details open>
+        <summary>Export <small>(always for all photos)</small></summary>
+        <div class="field">
+          <label>Size
+            <select id="outSize">
+              <option value="orig">Original</option>
+              <option value="4000">12M · 4000×3000</option>
+              <option value="2560">5M · 2560×1920</option>
+              <option value="2048">3M · 2048×1536</option>
+              <option value="1024">1M · 1024×768</option>
+            </select>
           </label>
         </div>
         <div class="field">
@@ -230,12 +240,13 @@
         </div>
         <label class="check" id="dirWrap" hidden><input type="checkbox" id="useDir"> Save straight into a folder (instead of a ZIP)</label>
         <p class="hint" id="outHint"></p>
-        <button class="btn ghost small" id="resetAll" title="Back to the default settings, and drop per-photo dates, positions and rotations">Reset all settings</button>
+        <button class="btn ghost small" id="resetAll" title="Take every change off all photos, and go back to the default settings">Reset all settings</button>
       </details>
 
       <div class="export">
-        <button class="btn primary" id="saveOne" disabled>Save this photo</button>
-        <button class="btn primary" id="saveSel" disabled>Save selected</button>
+        <button class="btn primary" id="saveAll" disabled>Download all</button>
+        <button class="btn" id="saveSel" disabled>Download selected</button>
+        <button class="btn" id="saveOne" disabled>Download this photo</button>
       </div>
     </aside>
   </main>
