@@ -8,7 +8,7 @@ Everything runs in your browser. Photos never leave your computer.
 
 **▶ Try it: [stageddat.github.io/samsung-toolkit](https://stageddat.github.io/samsung-toolkit/)**
 
-![Walkthrough: load photos with a reset clock, set the real date, replace the stamp, apply a look, save the batch](docs/demo.gif)
+![Walkthrough: load photos with a reset clock, set the real date and replace the stamp on all of them, apply a look to one, crop two, and download them all](docs/demo.gif)
 
 ![Before and after: the stamp says 01/01/2010 after a clock reset; fixed to the real date with a Punchy look](docs/before-after.jpg)
 
