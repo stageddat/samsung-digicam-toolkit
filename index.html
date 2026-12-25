@@ -291,6 +291,16 @@
     </div>
   </div>
 
+  <dialog class="ask" id="askReplace" aria-labelledby="askTitle">
+    <h2 id="askTitle"></h2>
+    <p>Replacing cannot be undone. If that folder has your originals, keep both.</p>
+    <div class="ask-actions">
+      <button class="btn primary" value="keep" autofocus>Keep both</button>
+      <button class="btn" value="replace">Replace</button>
+      <button class="btn ghost" value="cancel">Cancel</button>
+    </div>
+  </dialog>
+
   <script src="vendor/jszip.min.js"></script>
   <script src="font.js"></script>
   <script src="js/exif.js"></script>

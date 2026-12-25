@@ -195,6 +195,12 @@ summary small { color: var(--muted); font-weight: 400; }
 .bar { height: 8px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
 .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
 
+.ask { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; width: min(420px, calc(100vw - 32px)); }
+.ask::backdrop { background: rgba(0,0,0,.6); }
+.ask h2 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+.ask p { margin: 0 0 16px; color: var(--muted); }
+.ask-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* ---------- small screens ---------- */
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 220px 1fr 300px; }

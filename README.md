@@ -14,7 +14,7 @@ Everything runs in your browser. Photos never leave your computer.
 
 <sub>All pictures in this README are real ES70 shots, processed with the app itself. The dates shown are invented, and the photos were cropped so they don't show where they were taken.</sub>
 
-> **Made largely with AI.** Most of the code was written with [Claude](https://claude.com/claude-code), guided by the owner and tested on their own photos. Keep a backup of your originals: downloads are new copies, but **Save straight into a folder** replaces files with the same name in the folder you pick.
+> **Made largely with AI.** Most of the code was written with [Claude](https://claude.com/claude-code), guided by the owner and tested on their own photos. Keep a backup of your originals: downloads are new copies, and **Save straight into a folder** asks before replacing files with the same name.
 
 ## Cameras
 
