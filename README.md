@@ -6,7 +6,7 @@ It was born from a real problem: the camera's clock got reset, every photo for w
 
 Everything runs in your browser. Photos never leave your computer.
 
-**▶ Try it: [stageddat.github.io/samsung-digicam-toolkit](https://stageddat.github.io/samsung-digicam-toolkit/)**
+**▶ Try it: [digicam.stageddat.dev](https://digicam.stageddat.dev/)**
 
 ![Walkthrough: load photos with a reset clock, set the real date and replace the stamp on all of them, apply a look to one, crop two, and download them all](docs/demo.gif)
 
@@ -92,7 +92,7 @@ Yours isn't listed? [Ask for it](https://github.com/stageddat/samsung-digicam-to
 
 ## Usage
 
-Use the [hosted version](https://stageddat.github.io/samsung-digicam-toolkit/) (still 100% local: the page is static and processes photos in your browser), or run it from a clone. No build step, no server, no install.
+Use the [hosted version](https://digicam.stageddat.dev/) (still 100% local: the page is static and processes photos in your browser), or run it from a clone. No build step, no server, no install.
 
 ```sh
 git clone https://github.com/stageddat/samsung-digicam-toolkit.git
