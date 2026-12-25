@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Shift EXIF dates in batch when the camera clock was wrong</title>
+  <meta name="description" content="Move the date taken of hundreds of JPEGs by the same amount, in your browser. No upload, no signup, no quality loss.">
+  <link rel="canonical" href="https://digicam.stageddat.dev/guides/shift-photo-dates.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Samsung Digicam Toolkit">
+  <meta property="og:title" content="Shift EXIF dates in batch when the camera clock was wrong">
+  <meta property="og:description" content="Move the date taken of hundreds of JPEGs by the same amount, in your browser. No upload, no signup, no quality loss.">
+  <meta property="og:url" content="https://digicam.stageddat.dev/guides/shift-photo-dates.html">
+  <meta property="og:image" content="https://digicam.stageddat.dev/docs/before-after.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../docs/icon-48.png" type="image/png" sizes="48x48">
+  <meta name="theme-color" content="#1b1b1f">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header><a class="brand" href="../"><span>Samsung</span> Digicam Toolkit</a></header>
+  <main>
+    <h1>Camera clock was wrong? Shift all the dates at once</h1>
+    <p class="lead">Old cameras forget the date when the battery runs flat. Every photo after that says 2010, or whatever the clock went back to. The time between photos is still right, so one correction fixes them all.</p>
+    <p><a class="cta" href="../">Open the app</a></p>
+
+    <h2>Shift the dates, don't overwrite them</h2>
+    <p>Some tools write one identical date on every file. The photos then lose their order and the time of day. Shifting adds the same amount to each one:</p>
+    <table>
+      <thead><tr><th>Photo</th><th>Camera said</th><th>After shifting</th></tr></thead>
+      <tbody>
+        <tr><td>First</td><td>01/01/2010 00:14</td><td>14/06/2025 21:08</td></tr>
+        <tr><td>Second</td><td>01/01/2010 00:31</td><td>14/06/2025 21:25</td></tr>
+        <tr><td>Next day</td><td>01/01/2010 13:02</td><td>15/06/2025 09:56</td></tr>
+      </tbody>
+    </table>
+    <p>You only need to know when <strong>one</strong> of them was really taken. A message sent that day, a ticket or a phone photo of the same moment will do.</p>
+
+    <h2>How to do it</h2>
+    <ol>
+      <li><a href="../">Open the app</a> and add the photos, or the whole camera folder. Leave out the ones whose date is right.</li>
+      <li>Click the photo whose real date you know.</li>
+      <li>Leave <strong>Apply changes to</strong> on <strong>All</strong>.</li>
+      <li>Under <strong>Date &amp; time</strong>, choose <strong>Set the real date</strong> and type it. The others move by the same amount.</li>
+      <li>Click <strong>Download all</strong>.</li>
+    </ol>
+    <img src="app-dates.webp" width="1300" height="800" loading="lazy" alt="The app with a photo dated 01/01/2010 and its real date typed in the Date and time panel">
+    <p>If you already know the difference, for example a camera left on another time zone, use <strong>Shift by</strong> with days, hours and minutes instead.</p>
+    <p>Did the clock go back more than once? Each group needs its own correction. Select one group, set <strong>Apply changes to</strong> to <strong>Selected</strong>, fix it, and go on with the next.</p>
+
+    <h2>What changes in the file</h2>
+    <ul>
+      <li>If you only change dates, just the date fields are rewritten. The picture is copied as it is, so there is <strong>no quality loss</strong>.</li>
+      <li>You download new copies. Your originals are not touched; keep them until you have checked the result.</li>
+      <li>The date your computer shows as "modified" will be the day of the download. Photo apps normally sort by the date taken, which is the one that gets fixed.</li>
+      <li>If the wrong date is also printed on the picture, that is a separate fix: see the <a href="digicam-date-stamp.html">date stamp guide</a>.</li>
+    </ul>
+
+    <h2>What it can't do</h2>
+    <p>It works with JPEG files. Photos sent through chat apps have often lost the date taken. The app then starts from the date of the file, which is usually the day you saved it, so shifting a whole batch of those makes no sense: set their dates one by one.</p>
+    <p>For RAW, HEIC or video files, the free command line tool <a href="https://exiftool.org/">ExifTool</a> can shift dates too. This adds 5643 days, 20 hours and 54 minutes to every file in a folder, as in the example above:</p>
+    <pre><code>exiftool "-AllDates+=0:0:5643 20:54:0" FOLDER</code></pre>
+    <p>Try it on a copy of a few files first.</p>
+
+    <h2>See also</h2>
+    <p><a href="digicam-date-stamp.html">Add a real digicam date stamp to your photos</a></p>
+  </main>
+  <footer><p>Free and <a href="https://github.com/stageddat/samsung-digicam-toolkit">open source</a>. Your photos never leave your device. Not affiliated with Samsung.</p></footer>
+</body>
+</html>
