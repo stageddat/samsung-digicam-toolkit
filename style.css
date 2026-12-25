@@ -113,7 +113,12 @@ body.dragging .library { outline: 2px dashed var(--accent); outline-offset: -8px
 .stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 14px; background: #0b0b0c; }
 #preview { max-width: 100%; max-height: 100%; box-shadow: 0 4px 24px rgba(0,0,0,.6); image-rendering: auto; }
 #preview.pixel { image-rendering: pixelated; }
-.stage-empty { position: absolute; color: var(--muted); }
+.stage-empty { position: absolute; inset: 0; margin: auto; width: min(760px, 100%); height: fit-content; max-height: 100%; overflow: auto; padding: 24px; box-sizing: border-box; text-align: center; color: var(--muted); }
+.stage-empty h1 { margin: 0 0 10px; font-size: 24px; line-height: 1.25; color: var(--text); text-wrap: balance; }
+.stage-empty p { margin: 0 0 14px; line-height: 1.5; }
+.stage-empty img { display: block; width: 100%; height: auto; margin: 0 0 14px; border-radius: 6px; }
+.stage-empty .cameras { margin: 0; font-size: 12px; }
+.stage-empty strong, .stage-empty a { color: var(--text); }
 .busy { position: absolute; top: 18px; right: 18px; }
 .spinner { width: 22px; height: 22px; border: 3px solid rgba(255,255,255,.2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

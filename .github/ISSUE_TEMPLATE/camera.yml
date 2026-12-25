@@ -1,0 +1,29 @@
+name: Ask for another camera
+description: The date stamp of your camera is not found or looks different
+title: "Camera: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything here is public.** Photos can show people and places, and the file itself can hold the date and location. Take a new photo of a plain wall for this.
+  - type: input
+    id: model
+    attributes:
+      label: Camera model
+      placeholder: Samsung ES73
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens?
+      placeholder: Remove existing stamp does nothing
+    validations:
+      required: true
+  - type: textarea
+    id: photo
+    attributes:
+      label: Original photo with the stamp
+      description: Straight from the memory card, not sent through a chat app. Put it in a ZIP so that it is uploaded unchanged.
+    validations:
+      required: false

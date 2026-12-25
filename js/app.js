@@ -1,4 +1,4 @@
-// ES70 Toolkit: UI, processing pipeline and export.
+// Samsung Digicam Toolkit: UI, processing pipeline and export.
 (function () {
   'use strict';
 
@@ -830,7 +830,7 @@
     } else if (p.edit.stamp.action === 'add') {
       st.textContent = 'Drag the stamp on the photo (whole-photo view) to move it. Pick a position to go back to a preset spot.';
     } else {
-      st.textContent = 'Uses the camera’s own digits, taken from real ES70 photos. Removing a stamp rebuilds the background from its surroundings: it looks best on plain areas.';
+      st.textContent = 'Uses the camera’s own digits, taken from real Samsung ES70 photos. Removing a stamp rebuilds the background from its surroundings: it looks best on plain areas.';
     }
     $('#outHint').textContent = needsPixels() ? 'This photo is re-encoded as JPEG. EXIF data (with the new date) is kept.'
       : d1 !== d0 ? 'Only the date changes on this photo: it is saved losslessly (image data untouched).' : '';
@@ -943,7 +943,7 @@
       part++;
       progress(true, `Packing ZIP${part > 1 || !last ? ` (part ${part})` : ''}…`, null);
       const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-      download(blob, part > 1 || !last ? `es70-photos-${stamp}-part${part}.zip` : `es70-photos-${stamp}.zip`);
+      download(blob, part > 1 || !last ? `samsung-photos-${stamp}-part${part}.zip` : `samsung-photos-${stamp}.zip`);
       zip = new JSZip(); zipBytes = 0;
     };
     const failed = [];

@@ -1,6 +1,6 @@
-# ES70 Toolkit
+# Samsung Digicam Toolkit
 
-A small, offline web app to fix and tweak photos from the **Samsung ES70** compact camera (also sold as ES71 / VLUU ES70 / SL600), one by one or in batch.
+A small, offline web app to fix the date, the yellow date stamp and the look of **Samsung digicam** photos, one by one or in batch.
 
 It was born from a real problem: the camera's clock got reset, every photo for weeks came out dated two months in the future, and the wrong date was burned into the pictures as the yellow date stamp. This app fixes both the metadata and the stamp itself.
 
@@ -15,6 +15,18 @@ Everything runs in your browser. Photos never leave your computer.
 <sub>All pictures in this README are real ES70 shots, processed with the app itself. The dates shown are invented, and the photos were cropped so they don't show where they were taken.</sub>
 
 > **Vibe coded.** This project was written by [Claude](https://claude.com/claude-code) (Anthropic's AI) in a single conversation, guided and tested on real photos by its owner. Read the code before trusting it with your only copy of anything, and keep backups.
+
+## Cameras
+
+| Camera | Also sold as | Status |
+|---|---|---|
+| Samsung ES70 | ES71, SL600, VLUU ES70, VLUU ES71 | Tested |
+| Samsung ES65 | ES67, SL50, VLUU ES65, VLUU ES67 | Tested (stamps: date only, at 1024×768) |
+| Other Samsung compacts of those years | | Not tested; they may use the same stamp |
+
+Only replacing or removing an existing stamp depends on the camera. Fixing dates, adding a stamp, looks, red eye and cropping work on JPEGs from any camera.
+
+Yours isn't listed? [Ask for it](https://github.com/stageddat/samsung-toolkit/issues/new?template=camera.yml).
 
 ## Showcase
 
@@ -153,6 +165,8 @@ There is no network access at runtime: no analytics, no uploads, no external req
 This is also enforced: the page's Content Security Policy only lets it load its own files and blocks any request to another site, so even a bug could not send a photo anywhere. The red-eye face finder runs inside the page too; the policy's only extra (`'wasm-unsafe-eval'`) lets the page compile its own WebAssembly file, nothing more.
 
 ## License
+
+Not affiliated with or endorsed by Samsung. The names are only used to say which cameras it works with.
 
 [GNU AGPL-3.0](LICENSE). You can use, study, change and share it; if you distribute it or run a modified version as a service, you must publish your source under the same license.
 

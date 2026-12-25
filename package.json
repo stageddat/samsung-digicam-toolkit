@@ -1,7 +1,7 @@
 {
   "name": "es70-toolkit",
   "private": true,
-  "description": "Offline web app for Samsung ES70 photos. No build step and no runtime dependencies: this file only holds the test tools.",
+  "description": "Offline web app for Samsung digicam photos. No build step and no runtime dependencies: this file only holds the test tools.",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
