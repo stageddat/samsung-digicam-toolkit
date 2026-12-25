@@ -6,14 +6,25 @@
   <!-- photos never leave the page: no third-party code and no requests to other sites
        ('wasm-unsafe-eval' only lets the page compile the face finder's own WebAssembly file, vendor/mediapipe) -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>ES70 Toolkit</title>
-  <meta name="description" content="Fix wrong dates, replace burned-in date stamps and rescue dark photos from the Samsung ES70. Runs 100% in your browser.">
+  <title>Fix the date stamp on Samsung digicam photos | Samsung Digicam Toolkit</title>
+  <meta name="description" content="Fix wrong dates and replace, remove or add the yellow date stamp on Samsung digicam photos (ES65, ES70 and family). Free, in batch, and your photos never leave your computer.">
+  <link rel="canonical" href="https://stageddat.github.io/samsung-toolkit/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Samsung Digicam Toolkit">
+  <meta property="og:title" content="Fix the date stamp on Samsung digicam photos">
+  <meta property="og:description" content="Fix wrong dates and replace, remove or add the yellow date stamp on Samsung digicam photos (ES65, ES70 and family). Free, in batch, and your photos never leave your computer.">
+  <meta property="og:url" content="https://stageddat.github.io/samsung-toolkit/">
+  <meta property="og:image" content="https://stageddat.github.io/samsung-toolkit/docs/before-after.jpg">
+  <meta property="og:image:width" content="1676">
+  <meta property="og:image:height" content="683">
+  <meta property="og:image:alt" content="The same photo before, with a wrong date stamp, and after, with the right one">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121214'/%3E%3Ctext x='16' y='22' font-family='monospace' font-weight='900' font-size='15' text-anchor='middle' fill='%23ffff53' stroke='%233a3a00' stroke-width='1'%3E70%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="logo">ES70</span> Toolkit</div>
+    <div class="brand"><span class="logo">Samsung</span> Digicam Toolkit</div>
     <div class="top-actions">
       <label class="btn">Add photos<input id="pickFiles" type="file" accept="image/jpeg,.jpg,.jpeg" multiple hidden></label>
       <label class="btn">Add folder<input id="pickFolder" type="file" webkitdirectory hidden></label>
@@ -39,7 +50,14 @@
     <section class="viewer">
       <div class="stage" id="stage">
         <canvas id="preview"></canvas>
-        <div class="stage-empty" id="stageEmpty">No photo selected</div>
+        <div class="stage-empty" id="stageEmpty">
+          <h1>Fix the date stamp on Samsung digicam photos</h1>
+          <p>Was the camera's clock wrong? Set the real date and replace, remove or add the yellow date stamp, on one photo or on hundreds at once.</p>
+          <img src="docs/before-after.jpg" width="1676" height="683" draggable="false" alt="The same photo before, stamped 01/01/2010 by a camera with the wrong date, and after, with the right date">
+          <p>Also fixes red eyes, rescues dark photos, crops and rotates. Free, and your photos never leave your computer.</p>
+          <p class="cameras"><strong>Tested with</strong> Samsung ES65 and ES70. ES67, SL50, ES71, SL600 and the VLUU versions are the same two cameras under other names.
+            Dates, new stamps and the rest work on JPEGs from any camera. <a href="https://github.com/stageddat/samsung-toolkit/issues/new?template=camera.yml" target="_blank" rel="noopener">Ask for another camera</a></p>
+        </div>
         <div class="busy" id="busy" hidden><div class="spinner"></div></div>
       </div>
       <div class="viewer-bar">
@@ -148,7 +166,7 @@
             </label>
           </div>
         </div>
-        <p class="hint" id="stHint">Uses the camera's own digits, taken from real ES70 photos. Removing a stamp rebuilds the background from its surroundings: it looks best on plain areas.</p>
+        <p class="hint" id="stHint">Uses the camera's own digits, taken from real Samsung ES70 photos. Removing a stamp rebuilds the background from its surroundings: it looks best on plain areas.</p>
       </details>
 
       <details open>
