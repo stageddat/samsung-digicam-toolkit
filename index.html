@@ -21,15 +21,20 @@
   <meta property="og:image:alt" content="The same photo before, with a wrong date stamp, and after, with the right one">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Samsung Digicam Toolkit","url":"https://digicam.stageddat.dev/","applicationCategory":"MultimediaApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121214'/%3E%3Ctext x='16' y='22' font-family='monospace' font-weight='900' font-size='15' text-anchor='middle' fill='%23ffff53' stroke='%233a3a00' stroke-width='1'%3E70%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="docs/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="icon" href="docs/icon-48.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="docs/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#1b1b1f">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="empty">
   <header class="topbar">
     <div class="brand"><span class="logo">Samsung</span> Digicam Toolkit</div>
     <div class="top-actions">
-      <label class="btn">Add photos<input id="pickFiles" type="file" accept="image/jpeg,.jpg,.jpeg" multiple hidden></label>
-      <label class="btn">Add folder<input id="pickFolder" type="file" webkitdirectory hidden></label>
+      <label class="btn">Add photos<input id="pickFiles" type="file" accept="image/jpeg,.jpg,.jpeg" multiple></label>
+      <label class="btn">Add folder<input id="pickFolder" type="file" webkitdirectory></label>
       <button class="btn ghost" id="selAll" disabled>Select all</button>
       <button class="btn ghost" id="selNone" disabled>Select none</button>
       <button class="btn ghost" id="remove" title="Take it off this list (Delete). The file on your computer is not touched" disabled>Remove photo</button>
@@ -44,7 +49,7 @@
       <div class="grid" id="grid"></div>
       <div class="drop-hint" id="dropHint">
         <p><strong>Drop photos or a folder here</strong></p>
-        <p>JPEGs from the camera (DCIM/…PHOTO). Everything stays on this computer.</p>
+        <p>JPEGs from the camera (DCIM/…PHOTO). Everything stays on your device.</p>
       </div>
     </section>
 
@@ -56,11 +61,11 @@
           <h1>Fix wrong dates on your digicam photos</h1>
           <p>Set the real date on one photo and the rest move by the same amount. Add the yellow date stamp to any JPEG, or replace and remove it on Samsung ES65 and ES70 photos.</p>
           <p class="start">
-            <label class="btn primary" for="pickFiles">Add your photos</label>
+            <button class="btn primary" id="startAdd" type="button">Add your photos</button>
             <button class="btn" id="trySample" type="button">Try it with a sample photo</button>
           </p>
-          <img src="docs/before-after.jpg" width="1676" height="683" draggable="false" alt="The same photo before, stamped 01/01/2010 by a camera with the wrong date, and after, with the right date">
-          <p>Also fixes red eyes, rescues dark photos, crops and rotates. Free, and your photos never leave your computer.</p>
+          <img src="docs/before-after.webp" width="1100" height="448" draggable="false" alt="The same photo before, stamped 01/01/2010 by a camera with the wrong date, and after, with the right date">
+          <p>Also fixes red eyes, rescues dark photos, crops and rotates. Free, and your photos never leave your device.</p>
           <p class="small"><strong>Any camera:</strong> dates, new stamps, looks, red eye and cropping work on any JPEG.
             <strong>Replacing or removing a stamp:</strong> tested with the Samsung ES65 (also sold as ES67 and SL50) and ES70 (ES71 and SL600), VLUU versions included. <a href="https://github.com/stageddat/samsung-digicam-toolkit/issues/new?template=camera.yml" target="_blank" rel="noopener">Ask for another camera</a></p>
           <p class="small">A free, open source project. Not affiliated with Samsung.</p>
