@@ -117,7 +117,7 @@ body.dragging .library { outline: 2px dashed var(--accent); outline-offset: -8px
 .stage-empty h1 { margin: 0 0 10px; font-size: 24px; line-height: 1.25; color: var(--text); text-wrap: balance; }
 .stage-empty p { margin: 0 0 14px; line-height: 1.5; }
 .stage-empty img { display: block; width: 100%; height: auto; margin: 0 0 14px; border-radius: 6px; }
-.stage-empty .cameras { margin: 0; font-size: 12px; }
+.stage-empty .small { margin: 0 0 6px; font-size: 12px; }
 .stage-empty strong, .stage-empty a { color: var(--text); }
 .busy { position: absolute; top: 18px; right: 18px; }
 .spinner { width: 22px; height: 22px; border: 3px solid rgba(255,255,255,.2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
