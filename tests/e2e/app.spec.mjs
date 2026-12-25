@@ -136,3 +136,62 @@ test('on a phone the page starts with what it does, and the download bar comes w
   await expect(page.locator('#saveAll')).toBeVisible();
   await expect(page.locator('#library')).toBeVisible();
 });
+
+// A real (browser-private) folder stands in for the one the user picks.
+async function saveIntoFolder(page, existing) {
+  await page.evaluate(async (existing) => {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('photos', { create: true });
+    for (const [name, text] of Object.entries(existing)) {
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(text); await w.close();
+    }
+    window.showDirectoryPicker = async () => dir;
+  }, existing);
+  await page.evaluate(() => { document.querySelector('#useDir').checked = true; });
+  await page.click('#saveAll');
+}
+const folder = (page) => page.evaluate(async () => {
+  const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('photos');
+  const out = {};
+  for await (const [name, h] of dir.entries()) { const f = await h.getFile(); out[name] = f.size < 100 ? await f.text() : 'photo'; }
+  return out;
+});
+const ORIGINALS = { 'SAM_0001.JPG': 'original', 'SAM_0001_2.JPG': 'other' };
+
+test('saving into a folder: an empty one is not asked about', async ({ page }) => {
+  await load(page, FIXTURE);
+  await saveIntoFolder(page, {});
+  await expect.poll(() => folder(page)).toEqual({ 'SAM_0001.JPG': 'photo' });
+  await expect(page.locator('#askReplace')).toBeHidden();
+});
+
+for (const [how, act, want] of [
+  ['Keep both leaves every file as it was', (page) => page.click('#askReplace button[value=keep]'), { ...ORIGINALS, 'SAM_0001_3.JPG': 'photo' }],
+  ['Enter keeps both', (page) => page.keyboard.press('Enter'), { ...ORIGINALS, 'SAM_0001_3.JPG': 'photo' }],
+  ['Replace writes over it', (page) => page.click('#askReplace button[value=replace]'), { ...ORIGINALS, 'SAM_0001.JPG': 'photo' }],
+  ['Cancel saves nothing', (page) => page.click('#askReplace button[value=cancel]'), ORIGINALS],
+  ['Escape saves nothing', (page) => page.keyboard.press('Escape'), ORIGINALS],
+]) test(`saving into a folder that has the photo: ${how}`, async ({ page }) => {
+  await load(page, FIXTURE);
+  await saveIntoFolder(page, ORIGINALS);
+  await expect(page.locator('#askReplace')).toBeVisible();
+  expect(await folder(page)).toEqual(ORIGINALS);   // nothing is written before the answer
+  await act(page);
+  await expect(page.locator('#askReplace')).toBeHidden();
+  await expect.poll(() => folder(page)).toEqual(want);
+  await page.waitForTimeout(300);
+  expect(await folder(page)).toEqual(want);
+});
+
+test('saving into a folder: Escape after an earlier Replace still saves nothing', async ({ page }) => {
+  await load(page, FIXTURE);
+  await saveIntoFolder(page, ORIGINALS);
+  await page.click('#askReplace button[value=replace]');
+  await expect.poll(() => folder(page)).toEqual({ ...ORIGINALS, 'SAM_0001.JPG': 'photo' });
+  await saveIntoFolder(page, ORIGINALS);
+  await expect(page.locator('#askReplace')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+  expect(await folder(page)).toEqual(ORIGINALS);
+});

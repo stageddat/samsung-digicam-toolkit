@@ -938,6 +938,23 @@
   // ZIPs are built in memory, so big batches are split into parts to keep the tab from running out of it
   const ZIP_PART_BYTES = 400 * 1024 * 1024;
 
+  async function fileExists(dir, name) {
+    try { await dir.getFileHandle(name); return true; } catch (e) {
+      if (e.name === 'NotFoundError') return false;
+      if (e.name === 'TypeMismatchError') return true;   // a folder with that name
+      throw e;
+    }
+  }
+  // Some photos are already in the chosen folder, maybe the originals: 'keep' (both) or 'replace'; anything else is a no.
+  function askReplace(n, total, folder) {
+    const d = $('#askReplace');
+    $('#askTitle').textContent = total === 1 ? `This photo is already in “${folder}”`
+      : `${n} of ${total} photos ${n === 1 ? 'is' : 'are'} already in “${folder}”`;
+    d.returnValue = '';   // forget the answer of the last time
+    d.showModal();
+    return new Promise((res) => d.addEventListener('close', () => res(d.returnValue), { once: true }));
+  }
+
   async function saveMany(list) {
     if (!list.length) return;
     cancelled = false;
@@ -946,11 +963,23 @@
     if (toDir) {
       try { dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; }
     }
+    let keepBoth = false;
+    if (toDir) {
+      let n = 0;
+      try {
+        for (const p of list) if (await fileExists(dirHandle, outName(p))) n++;
+      } catch (e) { alert('This folder could not be read. Nothing was saved.'); return; }
+      if (n) {
+        const answer = await askReplace(n, list.length, dirHandle.name);
+        if (answer !== 'keep' && answer !== 'replace') return;   // cancelled, or closed in any other way
+        keepBoth = answer === 'keep';
+      }
+    }
     // photos from different folders can share a name (100PHOTO/SAM_0001.JPG, 101PHOTO/SAM_0001.JPG)
     const used = new Set();
-    const uniqueName = (n) => {
+    const uniqueName = async (n) => {
       let name = n, i = 2;
-      while (used.has(name.toLowerCase())) name = n.replace(/(\.[^.]+)$/, `_${i++}$1`);
+      while (used.has(name.toLowerCase()) || (toDir && (keepBoth || name !== n) && await fileExists(dirHandle, name))) name = n.replace(/(\.[^.]+)$/, `_${i++}$1`);
       used.add(name.toLowerCase());
       return name;
     };
@@ -971,7 +1000,7 @@
       progress(true, `Processing ${p.name} (${done + 1}/${list.length})…`, done / list.length);
       try {
         const r = await processForExport(p);
-        const name = uniqueName(outName(p));
+        const name = await uniqueName(outName(p));
         if (toDir) {
           const fh = await dirHandle.getFileHandle(name, { create: true });
           const w = await fh.createWritable();
@@ -1388,6 +1417,8 @@
     $('#saveOne').addEventListener('click', saveOne);
     $('#saveSel').addEventListener('click', () => saveMany(photos.filter((p) => p.selected)));
     $('#saveAll').addEventListener('click', () => saveMany(photos.slice()));
+    $('#askReplace').addEventListener('click', (e) => { if (e.target.value) $('#askReplace').close(e.target.value); });
+    $('#askReplace').addEventListener('keydown', (e) => e.stopPropagation());   // no app shortcuts meanwhile
     $('#progCancel').addEventListener('click', () => { cancelled = true; $('#progText').textContent = 'Cancelling…'; });
   }
 
