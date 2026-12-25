@@ -220,6 +220,23 @@
     scanQueue();
   }
 
+  // A photo to try the app with: stamped 01/01/2010 by a camera with the wrong date.
+  async function addSample() {
+    const btn = $('#trySample');
+    btn.disabled = true;
+    try {
+      const res = await fetch('docs/sample.jpg');
+      if (!res.ok) throw new Error(res.status);
+      const file = new File([await res.blob()], 'sample.jpg', { type: 'image/jpeg' });
+      file.sample = true;
+      await addFiles([file]);
+    } catch (e) {
+      btn.textContent = 'The sample could not be loaded. Try again';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // Take photos off the list (the files are not touched): the selected ones when changes go to the selection,
   // else the one on screen. Never all of them at once, that is what Clear is for.
   const removable = () => (scope === 'selected' ? targets() : current ? [current] : []);
@@ -1298,6 +1315,9 @@
     // library
     $('#pickFiles').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
     $('#pickFolder').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+    // a page opened from disk may not read its own files
+    $('#trySample').hidden = !/^https?:$/.test(location.protocol);
+    $('#trySample').addEventListener('click', addSample);
     $('#selAll').addEventListener('click', () => { photos.forEach((p) => { p.selected = true; updateTile(p); }); selectionChanged(); });
     $('#selNone').addEventListener('click', () => { photos.forEach((p) => { p.selected = false; updateTile(p); }); selectionChanged(); });
     $('#clearAll').addEventListener('click', () => {
@@ -1352,7 +1372,7 @@
     window.addEventListener('resize', () => schedulePreview(200));
     // photos and their settings are gone after a reload: ask first (the browser shows its own text)
     window.addEventListener('beforeunload', (e) => {
-      if (!photos.length) return;
+      if (photos.every((p) => p.file.sample)) return;   // nothing of the visitor's own
       e.preventDefault();
       e.returnValue = true;   // older browsers
     });
