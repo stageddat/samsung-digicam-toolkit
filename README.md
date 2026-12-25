@@ -14,7 +14,7 @@ Everything runs in your browser. Photos never leave your computer.
 
 <sub>All pictures in this README are real ES70 shots, processed with the app itself. The dates shown are invented, and the photos were cropped so they don't show where they were taken.</sub>
 
-> **Vibe coded.** This project was written by [Claude](https://claude.com/claude-code) (Anthropic's AI) in a single conversation, guided and tested on real photos by its owner. Read the code before trusting it with your only copy of anything, and keep backups.
+> **Made largely with AI.** Most of the code was written with [Claude](https://claude.com/claude-code), guided by the owner and tested on their own photos. The app never changes your originals, but keep a backup of them anyway.
 
 ## Cameras
 
