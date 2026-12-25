@@ -6,7 +6,7 @@ It was born from a real problem: the camera's clock got reset, every photo for w
 
 Everything runs in your browser. Photos never leave your computer.
 
-**▶ Try it: [stageddat.github.io/samsung-toolkit](https://stageddat.github.io/samsung-toolkit/)**
+**▶ Try it: [stageddat.github.io/samsung-digicam-toolkit](https://stageddat.github.io/samsung-digicam-toolkit/)**
 
 ![Walkthrough: load photos with a reset clock, set the real date and replace the stamp on all of them, apply a look to one, crop two, and download them all](docs/demo.gif)
 
@@ -26,7 +26,7 @@ Everything runs in your browser. Photos never leave your computer.
 
 Only replacing or removing an existing stamp depends on the camera. Fixing dates, adding a stamp, looks, red eye and cropping work on JPEGs from any camera.
 
-Yours isn't listed? [Ask for it](https://github.com/stageddat/samsung-toolkit/issues/new?template=camera.yml).
+Yours isn't listed? [Ask for it](https://github.com/stageddat/samsung-digicam-toolkit/issues/new?template=camera.yml).
 
 ## Showcase
 
@@ -92,11 +92,11 @@ Yours isn't listed? [Ask for it](https://github.com/stageddat/samsung-toolkit/is
 
 ## Usage
 
-Use the [hosted version](https://stageddat.github.io/samsung-toolkit/) (still 100% local: the page is static and processes photos in your browser), or run it from a clone. No build step, no server, no install.
+Use the [hosted version](https://stageddat.github.io/samsung-digicam-toolkit/) (still 100% local: the page is static and processes photos in your browser), or run it from a clone. No build step, no server, no install.
 
 ```sh
-git clone https://github.com/stageddat/samsung-toolkit.git
-xdg-open samsung-toolkit/index.html   # or just open it in your browser
+git clone https://github.com/stageddat/samsung-digicam-toolkit.git
+xdg-open samsung-digicam-toolkit/index.html   # or just open it in your browser
 ```
 
 Then drop photos (or the whole `DCIM/xxxPHOTO` folder) onto the page, pick a photo, adjust the settings on the right and save. Changes go to all photos unless you pick **This photo** or **Selected** at the top of the panel (select with the checkbox, Ctrl+click or Shift+click). Then **Download all**, or only some.
