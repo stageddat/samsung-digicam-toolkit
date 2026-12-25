@@ -99,6 +99,8 @@ git clone https://github.com/stageddat/samsung-digicam-toolkit.git
 xdg-open samsung-digicam-toolkit/index.html   # or just open it in your browser
 ```
 
+Step-by-step guides: [shift the dates of many photos](https://digicam.stageddat.dev/guides/shift-photo-dates.html) and [add a digicam date stamp](https://digicam.stageddat.dev/guides/digicam-date-stamp.html).
+
 Then drop photos (or the whole `DCIM/xxxPHOTO` folder) onto the page, pick a photo, adjust the settings on the right and save. Changes go to all photos unless you pick **This photo** or **Selected** at the top of the panel (select with the checkbox, Ctrl+click or Shift+click). Then **Download all**, or only some.
 
 Typical fix for a camera with a wrong clock:
