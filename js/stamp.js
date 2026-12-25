@@ -6,6 +6,7 @@
   const F = window.STAMP_FONT;
   const REF_W = F.ref_width;                 // 4000
   const [ORIGIN_X, ORIGIN_Y] = F.origin;     // pen start of the first glyph, top of glyph window
+  const DATE_X = 3207;                       // pen start when the stamp is only a date (measured on ES65 photos)
   const GH = F.height;                       // glyph window height (108)
   const PAD = F.pad;                         // glyph window starts PAD px left of the pen
   const BOTTOM_GAP = 3000 - ORIGIN_Y;        // distance from glyph window top to image bottom
@@ -92,7 +93,7 @@
       default: {
         // exactly where this camera puts it up to 100 %; a bigger stamp keeps the same baseline and
         // right end as at 100 % and grows to the left; on narrow pictures it is pushed back inside
-        x = ORIGIN_X * b + Math.min(0, adv * b - inkW);
+        x = (o.content === 'date' ? DATE_X : ORIGIN_X) * b + Math.min(0, adv * b - inkW);
         // doesn't fit (cropped or portrait picture): keep a margin like the camera's right one
         if (x + inkW > W) x = Math.max(0, W - inkW - Math.min(120 * b, (W - inkW) / 2));
         y = H - (BOTTOM_GAP - INK_BOTTOM) * b - INK_BOTTOM * s;
@@ -131,6 +132,59 @@
     return { s, x0, x1, y0, y1 };
   }
 
+  // Sample points of the characters a date is made of, in reference pixels from the pen position.
+  let datePoints = null;
+  function dateGlyphs() {
+    if (datePoints) return datePoints;
+    datePoints = {};
+    for (const ch of '0123456789/') {
+      const g = F.glyphs[ch], n = g.w * GH;
+      const points = (bits) => {
+        const out = [];
+        for (let i = 0, k = 0; i < n; i++) if (bits[i] && k++ % 11 === 0) out.push([(i % g.w) - PAD + 0.5, ((i / g.w) | 0) + 0.5]);
+        return out;
+      };
+      datePoints[ch] = { adv: g.adv, core: points(unpack(g.core, n)), outline: points(unpack(g.outline, n)) };
+    }
+    return datePoints;
+  }
+
+  // Tries to read a date where the camera writes it. For each character it compares how much of the glyph is
+  // yellow with how much of its outline is: about 1 on a real stamp, about 0 on anything else (over all the
+  // ES65 and ES70 photos tested: 0.45 or more with a stamp, 0.12 or less without).
+  // Returns the pen start in reference pixels, or null if there is no date.
+  const MIN_READ = 0.28;
+  function readDate(data, W, H, s) {
+    const G = dateGlyphs(), top = H - BOTTOM_GAP * s;
+    const yellow = (pts, pen, k) => {
+      let n = 0;
+      for (const [px, py] of pts) {
+        const x = Math.round((pen + px * k) * s - 0.5), y = Math.round(top + py * s - 0.5);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const p = (y * W + x) * 4, r = data[p], g = data[p + 1], b = data[p + 2];
+        if (r > 150 && g > 150 && b < 170 && Math.min(r, g) - b > 50) n++;
+      }
+      return n / pts.length;
+    };
+    let best = MIN_READ, at = null;
+    // small photos have slightly narrower letters (0.96)
+    for (const start of [ORIGIN_X, DATE_X]) for (let j = -16; j <= 16; j += 4) for (const k of [1, 0.96]) {
+      for (const pattern of ['dddd/dd/dd', 'dd/dd/dddd']) {
+        let pen = start + j, sum = 0;
+        for (const c of pattern) {
+          let top1 = -1, adv = 0;
+          for (const ch of c === 'd' ? '0123456789' : '/') {
+            const v = yellow(G[ch].core, pen, k) - yellow(G[ch].outline, pen, k);
+            if (v > top1) { top1 = v; adv = G[ch].adv; }
+          }
+          sum += top1; pen += adv * k;
+        }
+        if (sum / pattern.length > best) { best = sum / pattern.length; at = start + j; }
+      }
+    }
+    return at;
+  }
+
   // Returns a hole mask over the region (1 = stamp pixel to replace) or null if no stamp is there.
   function findStamp(data, W, H) {
     const R = stampRegion(W, H), rw = R.x1 - R.x0, rh = R.y1 - R.y0;
@@ -148,19 +202,22 @@
     const rad = Math.max(2, Math.round(8 * R.s));
     const near = dilate(core, rw, rh, rad);
     const hole = new Uint8Array(rw * rh);
-    let rim = 0;
     for (let i = 0; i < hole.length; i++) {
       const o = near[i] && dark[i] && !core[i];
-      if (o) rim++;
       hole[i] = core[i] || o ? 1 : 0;
     }
-    // the stamp's yellow is always wrapped in a dark outline; yellow objects in the scene are not
-    if (rim < 0.4 * n) return null;
+    // roof tiles, grass or food can be just as yellow, but no date can be read on them
+    const pen = readDate(data, W, H, R.s);
+    if (pen === null) return null;
+    // yellow things to the left of the stamp are part of the photo
+    const left = Math.max(0, Math.floor((pen - PAD - 24) * R.s) - R.x0);
+    minX = Math.max(minX, left);
     const grown = dilate(hole, rw, rh, Math.max(1, Math.round(4 * R.s)));
     // plus the full band behind the text, so no ink fragments survive
     const by0 = Math.max(0, Math.round(3 * R.s)), by1 = Math.min(rh, Math.round((GH - 3) * R.s + 8 * R.s));
     const bx0 = Math.max(0, minX - Math.round(10 * R.s)), bx1 = Math.min(rw, maxX + Math.round(10 * R.s));
     for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) grown[y * rw + x] = 1;
+    for (let y = 0; y < rh; y++) grown.fill(0, y * rw, y * rw + left);
     return { R, rw, rh, mask: grown };
   }
 
