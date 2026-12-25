@@ -329,6 +329,7 @@
       updateTile(p);
     }
     $('#dropHint').hidden = photos.length > 0;
+    document.body.classList.toggle('empty', !photos.length);
   }
 
   function updateTile(p) {
@@ -1313,8 +1314,14 @@
     });
 
     // library
-    $('#pickFiles').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
-    $('#pickFolder').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+    for (const id of ['#pickFiles', '#pickFolder']) {
+      $(id).addEventListener('change', (e) => {
+        addFiles(e.target.files);
+        e.target.value = '';
+        e.target.blur();   // so that the keyboard shortcuts work right away
+      });
+    }
+    $('#startAdd').addEventListener('click', () => $('#pickFiles').click());
     // a page opened from disk may not read its own files
     $('#trySample').hidden = !/^https?:$/.test(location.protocol);
     $('#trySample').addEventListener('click', addSample);

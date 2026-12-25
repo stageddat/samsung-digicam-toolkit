@@ -114,3 +114,25 @@ test('the sample photo has a wrong date and stamp, and both can be fixed', async
   const { bytes } = await save(page);
   expect(new Date(exifDate(bytes)).toISOString().slice(0, 16)).toBe('2025-06-14T21:08');
 });
+
+for (const key of ['Enter', 'Space']) test(`photos can be added with the keyboard (${key})`, async ({ page }) => {
+  const picked = page.waitForEvent('filechooser');   // before Tab: Enter opens the picker at once
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#pickFiles')).toBeFocused();
+  await page.keyboard.press(key);
+  const chooser = await picked;
+  await chooser.setFiles(FIXTURE);
+  await page.waitForFunction(() => __es70.photos.length === 1 && __es70.photos[0].hasStamp !== null);
+  await page.keyboard.press('Delete');   // shortcuts work right after picking
+  await expect.poll(() => page.evaluate(() => __es70.photos.length)).toBe(0);
+});
+
+test('on a phone the page starts with what it does, and the download bar comes with the photos', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await page.locator('h1').boundingBox()).y).toBeLessThan(200);
+  await expect(page.locator('#saveAll')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.click('#trySample');
+  await expect(page.locator('#saveAll')).toBeVisible();
+  await expect(page.locator('#library')).toBeVisible();
+});
