@@ -102,3 +102,15 @@ test('saving several photos gives one ZIP', async ({ page }) => {
   expect(out.name).toMatch(/\.zip$/);
   expect([...out.bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);   // "PK\3\4"
 });
+
+test('the sample photo has a wrong date and stamp, and both can be fixed', async ({ page }) => {
+  await page.click('#trySample');
+  await page.waitForFunction(() => __es70.photos.length === 1 && __es70.photos[0].hasStamp !== null);
+  expect((await photo(page)).hasStamp).toBe(true);
+  await expect(page.locator('#stageEmpty')).toBeHidden();
+  await page.check('input[name=dateMode][value=set]');
+  await page.fill('#setDate', '2025-06-14T21:08:00');
+  await page.selectOption('#stAction', 'replace');
+  const { bytes } = await save(page);
+  expect(new Date(exifDate(bytes)).toISOString().slice(0, 16)).toBe('2025-06-14T21:08');
+});

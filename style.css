@@ -116,6 +116,7 @@ body.dragging .library { outline: 2px dashed var(--accent); outline-offset: -8px
 .stage-empty { position: absolute; inset: 0; margin: auto; width: min(760px, 100%); height: fit-content; max-height: 100%; overflow: auto; padding: 24px; box-sizing: border-box; text-align: center; color: var(--muted); }
 .stage-empty h1 { margin: 0 0 10px; font-size: 24px; line-height: 1.25; color: var(--text); text-wrap: balance; }
 .stage-empty p { margin: 0 0 14px; line-height: 1.5; }
+.stage-empty .start { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 18px; }
 .stage-empty img { display: block; width: 100%; height: auto; margin: 0 0 14px; border-radius: 6px; }
 .stage-empty .small { margin: 0 0 6px; font-size: 12px; }
 .stage-empty strong, .stage-empty a { color: var(--text); }

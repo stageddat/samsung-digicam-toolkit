@@ -1,10 +1,10 @@
 // Offline support: the app's own files are fetched from the network (revalidated, so every file comes
 // from the same version) and a copy is kept; without a connection the copy is used instead.
 // Photos are never cached or sent anywhere: only the app's own static files go through here.
-const CACHE = 'es70-toolkit-v4';
+const CACHE = 'es70-toolkit-v5';
 const FILES = [
   './', 'index.html', 'style.css', 'font.js',
-  'js/exif.js', 'js/stamp.js', 'js/adjust.js', 'js/redeye.js', 'js/eyes.js', 'js/app.js', 'vendor/jszip.min.js', 'docs/before-after.jpg',
+  'js/exif.js', 'js/stamp.js', 'js/adjust.js', 'js/redeye.js', 'js/eyes.js', 'js/app.js', 'vendor/jszip.min.js', 'docs/before-after.jpg', 'docs/sample.jpg',
 ];
 // The face finder (~18 MB) is not fetched up front: it is cached the first time red eyes are looked for.
 const LAZY = [
